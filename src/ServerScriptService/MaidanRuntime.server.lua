@@ -1,10 +1,12 @@
 -- MaidanRuntime.server.lua
--- Brings Maidan Nezalezhnosti (Kyiv, Winter 2013-2014) to life on Play:
---   - Applies glowing Ukrainian signage (Hotel Ukraine, Trade Unions Clock, Bus Station, Civic Stage, Placards)
---   - Spawns gentle winter snow particles and subtle warm air shimmer
---   - Animates waving Ukrainian flags, subtle crowd sway/look-around, and Trade Unions live clock
---   - Attaches interactive ProximityPrompts to citizens (standalone civic quotes + optional erika:8100 local LLM)
---   - Handles lighting preset switches requested from the client HUD
+-- Runtime controller for Maidan Nezalezhnosti (Kyiv, Winter 2013-2014):
+--   - Spawns dense realistic crowd sea (~1,400 extra silhouettes + ~240 fluttering flags)
+--     around the baked hero plaza so the square feels genuinely packed like the real photos
+--   - Applies realistic signage (Hotel Ukraine, Conservatory, Bus Station, Stage, Yolka banners)
+--   - Animates waving flags, subtle ambient crowd sway, and light winter flurries
+--   - Handles 4 lighting presets (Overcast Photo Realism default, Blue Hour, Golden Dusk, Kyiv Night)
+--     and toggles warm evening windows/streetlamps automatically for dusk/night modes
+--   - Interactive ProximityPrompts on 12 citizens (with erika-generated quotes + optional live erika:8100 LLM)
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,16 +15,13 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 
 ------------------------------------------------------------------------
--- OPTIONAL LOCAL LLM CONFIG (erika:8100)
--- Enable "Allow HTTP Requests" in Studio Game Settings -> Security,
--- set USE_LOCAL_LLM = true, and set ERIKA_URL to your erika LAN/Tailscale IP.
+-- OPTIONAL LIVE LOCAL LLM CONFIG (erika:8100)
 ------------------------------------------------------------------------
 local USE_LOCAL_LLM = false
-local ERIKA_URL = "http://192.168.1.12:8100/v1/chat/completions"
+local ERIKA_URL = "http://100.115.147.106:8100/v1/chat/completions"
 local ERIKA_MODEL = "qwen3.6-35b-a3b-awq"
-local ERIKA_API_KEY = "" -- Optional Bearer token if gateway requires auth remotely
+local ERIKA_API_KEY = ""
 
--- Ensure RemoteEvents exist
 local remotes = ReplicatedStorage:FindFirstChild("MaidanRemotes")
 if not remotes then
 	remotes = Instance.new("Folder")
@@ -45,81 +44,101 @@ local CitizenDialogueEvent = ensureRemote("CitizenDialogue")
 local TeleportEvent = ensureRemote("TeleportLandmark")
 
 ------------------------------------------------------------------------
--- LIGHTING PRESETS (Future Lighting showcase)
+-- REALISTIC LIGHTING PRESETS (Default: Overcast Kyiv Winter matching photo)
 ------------------------------------------------------------------------
 local PRESETS = {
-	BlueHour = {
-		ClockTime = 17.35,
-		Brightness = 1.65,
-		Ambient = Color3.fromRGB(48, 58, 82),
-		OutdoorAmbient = Color3.fromRGB(58, 72, 102),
-		ColorShift_Top = Color3.fromRGB(95, 130, 195),
-		ColorShift_Bottom = Color3.fromRGB(55, 50, 62),
-		ExposureCompensation = 0.2,
-		FogColor = Color3.fromRGB(36, 48, 72),
+	OvercastPhoto = {
+		ClockTime = 13.6,
+		Brightness = 1.85,
+		Ambient = Color3.fromRGB(118, 122, 128),
+		OutdoorAmbient = Color3.fromRGB(142, 148, 156),
+		ColorShift_Top = Color3.fromRGB(198, 204, 212),
+		ColorShift_Bottom = Color3.fromRGB(110, 112, 116),
+		ExposureCompensation = -0.05,
 		AtmDensity = 0.34,
-		AtmOffset = 0.15,
-		AtmColor = Color3.fromRGB(130, 158, 205),
-		AtmDecay = Color3.fromRGB(48, 62, 95),
-		AtmHaze = 2.2,
-		BloomIntensity = 0.45,
-		BloomThreshold = 1.35,
+		AtmOffset = 0.25,
+		AtmColor = Color3.fromRGB(186, 190, 196),
+		AtmDecay = Color3.fromRGB(132, 138, 146),
+		AtmHaze = 2.4,
+		BloomIntensity = 0.12,
+		BloomThreshold = 1.9,
+		Saturation = -0.14,
+		Contrast = 0.10,
+		NightLights = false,
+	},
+	BlueHour = {
+		ClockTime = 17.3,
+		Brightness = 1.35,
+		Ambient = Color3.fromRGB(54, 64, 86),
+		OutdoorAmbient = Color3.fromRGB(64, 78, 106),
+		ColorShift_Top = Color3.fromRGB(102, 134, 190),
+		ColorShift_Bottom = Color3.fromRGB(58, 56, 68),
+		ExposureCompensation = 0.15,
+		AtmDensity = 0.36,
+		AtmOffset = 0.16,
+		AtmColor = Color3.fromRGB(122, 146, 186),
+		AtmDecay = Color3.fromRGB(48, 62, 92),
+		AtmHaze = 2.5,
+		BloomIntensity = 0.35,
+		BloomThreshold = 1.45,
+		Saturation = -0.04,
+		Contrast = 0.12,
+		NightLights = true,
 	},
 	GoldenDusk = {
-		ClockTime = 16.45,
-		Brightness = 2.25,
-		Ambient = Color3.fromRGB(82, 70, 68),
-		OutdoorAmbient = Color3.fromRGB(110, 92, 84),
-		ColorShift_Top = Color3.fromRGB(255, 178, 118),
-		ColorShift_Bottom = Color3.fromRGB(92, 74, 88),
-		ExposureCompensation = 0.1,
-		FogColor = Color3.fromRGB(135, 112, 118),
-		AtmDensity = 0.30,
+		ClockTime = 16.35,
+		Brightness = 2.1,
+		Ambient = Color3.fromRGB(88, 78, 74),
+		OutdoorAmbient = Color3.fromRGB(116, 100, 92),
+		ColorShift_Top = Color3.fromRGB(242, 182, 134),
+		ColorShift_Bottom = Color3.fromRGB(92, 82, 92),
+		ExposureCompensation = 0.05,
+		AtmDensity = 0.31,
 		AtmOffset = 0.22,
-		AtmColor = Color3.fromRGB(232, 178, 146),
-		AtmDecay = Color3.fromRGB(122, 86, 98),
-		AtmHaze = 1.8,
-		BloomIntensity = 0.38,
-		BloomThreshold = 1.45,
+		AtmColor = Color3.fromRGB(214, 178, 152),
+		AtmDecay = Color3.fromRGB(118, 92, 102),
+		AtmHaze = 2.0,
+		BloomIntensity = 0.28,
+		BloomThreshold = 1.55,
+		Saturation = -0.02,
+		Contrast = 0.10,
+		NightLights = true,
 	},
 	WinterNight = {
-		ClockTime = 21.0,
-		Brightness = 0.9,
-		Ambient = Color3.fromRGB(28, 36, 56),
-		OutdoorAmbient = Color3.fromRGB(32, 42, 66),
-		ColorShift_Top = Color3.fromRGB(42, 62, 105),
-		ColorShift_Bottom = Color3.fromRGB(28, 28, 38),
-		ExposureCompensation = 0.35,
-		FogColor = Color3.fromRGB(18, 26, 42),
+		ClockTime = 20.8,
+		Brightness = 0.75,
+		Ambient = Color3.fromRGB(30, 38, 56),
+		OutdoorAmbient = Color3.fromRGB(36, 46, 68),
+		ColorShift_Top = Color3.fromRGB(46, 64, 102),
+		ColorShift_Bottom = Color3.fromRGB(28, 30, 40),
+		ExposureCompensation = 0.32,
 		AtmDensity = 0.38,
 		AtmOffset = 0.10,
-		AtmColor = Color3.fromRGB(70, 92, 138),
-		AtmDecay = Color3.fromRGB(22, 32, 54),
-		AtmHaze = 2.6,
-		BloomIntensity = 0.58,
-		BloomThreshold = 1.2,
-	},
-	CrispMorning = {
-		ClockTime = 9.2,
-		Brightness = 2.8,
-		Ambient = Color3.fromRGB(112, 122, 138),
-		OutdoorAmbient = Color3.fromRGB(145, 158, 178),
-		ColorShift_Top = Color3.fromRGB(215, 232, 255),
-		ColorShift_Bottom = Color3.fromRGB(145, 152, 165),
-		ExposureCompensation = -0.05,
-		FogColor = Color3.fromRGB(190, 208, 230),
-		AtmDensity = 0.24,
-		AtmOffset = 0.28,
-		AtmColor = Color3.fromRGB(205, 224, 245),
-		AtmDecay = Color3.fromRGB(145, 172, 208),
-		AtmHaze = 1.2,
-		BloomIntensity = 0.22,
-		BloomThreshold = 1.8,
+		AtmColor = Color3.fromRGB(68, 86, 126),
+		AtmDecay = Color3.fromRGB(24, 34, 54),
+		AtmHaze = 2.8,
+		BloomIntensity = 0.48,
+		BloomThreshold = 1.25,
+		Saturation = 0.0,
+		Contrast = 0.14,
+		NightLights = true,
 	},
 }
 
+-- Track toggleable evening windows & streetlamps
+local nightWindowParts = {}
+local nightLightObjects = {}
+
+for _, desc in ipairs(workspace:GetDescendants()) do
+	if desc:IsA("BasePart") and desc.Name == "LitCapableWindow" then
+		table.insert(nightWindowParts, desc)
+	elseif desc:IsA("PointLight") or desc:IsA("SpotLight") then
+		table.insert(nightLightObjects, desc)
+	end
+end
+
 local function applyLightingPreset(presetName)
-	local p = PRESETS[presetName] or PRESETS.BlueHour
+	local p = PRESETS[presetName] or PRESETS.OvercastPhoto
 	Lighting.ClockTime = p.ClockTime
 	Lighting.Brightness = p.Brightness
 	Lighting.Ambient = p.Ambient
@@ -128,8 +147,8 @@ local function applyLightingPreset(presetName)
 	Lighting.ColorShift_Bottom = p.ColorShift_Bottom
 	Lighting.ExposureCompensation = p.ExposureCompensation
 	Lighting.GlobalShadows = true
-	Lighting.EnvironmentDiffuseScale = 0.7
-	Lighting.EnvironmentSpecularScale = 0.85
+	Lighting.EnvironmentDiffuseScale = 0.85
+	Lighting.EnvironmentSpecularScale = 0.65
 
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atm then
@@ -144,9 +163,40 @@ local function applyLightingPreset(presetName)
 		bloom.Intensity = p.BloomIntensity
 		bloom.Threshold = p.BloomThreshold
 	end
+	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	if cc then
+		cc.Saturation = p.Saturation
+		cc.Contrast = p.Contrast
+	end
+
+	-- Toggle daytime dark-glass vs evening warm lit windows & lamps
+	for i = 1, #nightWindowParts do
+		local w = nightWindowParts[i]
+		if p.NightLights then
+			w.Material = Enum.Material.Neon
+			w.Color = Color3.fromRGB(242, 202, 134)
+		else
+			w.Material = Enum.Material.Glass
+			w.Color = Color3.fromRGB(48, 54, 62)
+		end
+	end
+	for i = 1, #nightLightObjects do
+		nightLightObjects[i].Enabled = p.NightLights
+	end
 end
 
-applyLightingPreset("BlueHour")
+-- Add realistic overcast cloud deck to Terrain
+local terrain = workspace:FindFirstChildOfClass("Terrain")
+if terrain and not terrain:FindFirstChildOfClass("Clouds") then
+	local clouds = Instance.new("Clouds")
+	clouds.Cover = 0.88
+	clouds.Density = 0.78
+	clouds.Color = Color3.fromRGB(196, 200, 206)
+	clouds.Enabled = true
+	clouds.Parent = terrain
+end
+
+applyLightingPreset("OvercastPhoto")
 
 SetLightingEvent.OnServerEvent:Connect(function(_player, presetName)
 	if type(presetName) == "string" and PRESETS[presetName] then
@@ -158,12 +208,13 @@ end)
 -- TELEPORT LANDMARKS
 ------------------------------------------------------------------------
 local LANDMARK_SPAWNS = {
-	Plaza = CFrame.new(0, 5, 58) * CFrame.Angles(0, 0, 0),
-	Spire = CFrame.new(0, 5, 10) * CFrame.Angles(0, 0, 0),
-	Hotel = CFrame.new(0, 42, -96) * CFrame.Angles(0, math.pi, 0),
-	Conservatory = CFrame.new(-74, 5, 10) * CFrame.Angles(0, -math.pi / 2, 0),
-	TradeUnions = CFrame.new(26, 5, 118) * CFrame.Angles(0, math.pi, 0),
-	BusStation = CFrame.new(112, 5, 106) * CFrame.Angles(0, math.pi, 0),
+	Plaza = CFrame.new(-8, 5, 48) * CFrame.Angles(0, 0, 0),
+	Spire = CFrame.new(-74, 5, 16) * CFrame.Angles(0, 0.5, 0),
+	Hotel = CFrame.new(-138, 33, -44) * CFrame.Angles(0, -2.5, 0),
+	Conservatory = CFrame.new(-46, 5, -36) * CFrame.Angles(0, 0, 0),
+	PostOffice = CFrame.new(78, 5, 18) * CFrame.Angles(0, -1.4, 0),
+	Stage = CFrame.new(38, 5, 68) * CFrame.Angles(0, -1.2, 0),
+	BusStation = CFrame.new(-92, 5, 108) * CFrame.Angles(0, 1.4, 0),
 }
 
 TeleportEvent.OnServerEvent:Connect(function(player, key)
@@ -181,17 +232,16 @@ TeleportEvent.OnServerEvent:Connect(function(player, key)
 end)
 
 ------------------------------------------------------------------------
--- SURFACE GUI SIGNAGE HELPER
+-- SURFACE GUI SIGNAGE (Realistic weathered Ukrainian signage)
 ------------------------------------------------------------------------
-local function attachSign(part, face, text, bgColor, textColor, bgTransparency, font, boldStroke)
+local function attachSign(part, face, text, bgColor, textColor, bgTransparency, font)
 	if not part or not part:IsA("BasePart") then return nil end
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 36
-	gui.LightInfluence = 0.15
-	gui.Brightness = 1.6
-	gui.AlwaysOnTop = false
+	gui.PixelsPerStud = 32
+	gui.LightInfluence = 0.65
+	gui.Brightness = 1.15
 	gui.Parent = part
 
 	local frame = Instance.new("Frame")
@@ -209,215 +259,305 @@ local function attachSign(part, face, text, bgColor, textColor, bgTransparency, 
 	label.TextColor3 = textColor
 	label.TextScaled = true
 	label.Font = font or Enum.Font.GothamBold
-	if boldStroke then
-		label.TextStrokeTransparency = 0.25
-		label.TextStrokeColor3 = Color3.fromRGB(10, 16, 28)
-	end
 	label.Parent = frame
 	return label
 end
 
--- Locate tagged signage parts created in the XML place
-local clockLabels = {}
+for _, desc in ipairs(workspace:GetDescendants()) do
+	if desc:IsA("BasePart") then
+		local n = desc.Name
+		if n == "HotelUkraineSignCenter" then
+			attachSign(desc, Enum.NormalId.Back, "У К Р А Ї Н А", Color3.fromRGB(52, 62, 74), Color3.fromRGB(236, 232, 220), 0.15, Enum.Font.Antique)
+		elseif n == "HotelUkraineSignLeft" then
+			attachSign(desc, Enum.NormalId.Back, "ГОТЕЛЬ", Color3.fromRGB(52, 62, 74), Color3.fromRGB(230, 224, 212), 0.2, Enum.Font.GothamBold)
+		elseif n == "HotelUkraineSignRight" then
+			attachSign(desc, Enum.NormalId.Back, "HOTEL", Color3.fromRGB(52, 62, 74), Color3.fromRGB(230, 224, 212), 0.2, Enum.Font.GothamBold)
+		elseif n == "ConservatorySign" then
+			attachSign(desc, Enum.NormalId.Back, "НАЦІОНАЛЬНА МУЗИЧНА АКАДЕМІЯ УКРАЇНИ", Color3.fromRGB(48, 52, 58), Color3.fromRGB(236, 232, 222), 0.05, Enum.Font.Antique)
+		elseif n == "PostOfficeSign" then
+			attachSign(desc, Enum.NormalId.Left, "ГОЛОВПОШТАМТ", Color3.fromRGB(42, 46, 54), Color3.fromRGB(228, 222, 206), 0.1, Enum.Font.Antique)
+		elseif n == "StageBannerMain" then
+			attachSign(desc, Enum.NormalId.Left, "МАЙДАН НЕЗАЛЕЖНОСТІ  •  КИЇВ\nУКРАЇНА — ЦЕ ЄВРОПА", Color3.fromRGB(12, 66, 138), Color3.fromRGB(240, 208, 42), 0.0, Enum.Font.GothamBlack)
+		elseif n == "YolkaBanner" then
+			for _, f in ipairs({Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right}) do
+				attachSign(desc, f, "УКРАЇНА\nЦЕ ЄВРОПА\nКИЇВ • МАЙДАН", Color3.fromRGB(16, 78, 162), Color3.fromRGB(242, 210, 44), 0.0, Enum.Font.GothamBlack)
+			end
+		elseif n == "BusStationSign" then
+			attachSign(desc, Enum.NormalId.Right, "АВТОБУСНА ЗУПИНКА  •  МАЙДАН", Color3.fromRGB(16, 72, 146), Color3.fromRGB(242, 245, 248), 0.0, Enum.Font.GothamBold)
+			attachSign(desc, Enum.NormalId.Left, "АВТОБУСНА ЗУПИНКА  •  МАЙДАН", Color3.fromRGB(16, 72, 146), Color3.fromRGB(242, 245, 248), 0.0, Enum.Font.GothamBold)
+		elseif n == "BusTimetableBoard" then
+			attachSign(desc, Enum.NormalId.Right, "КИЇВПАСТРАНС\n№ 24  Музей — Майдан — Вокзал\n№ 62  Ботанічний сад — Поділ\n№ 114 Вокзал — Троєщина", Color3.fromRGB(232, 234, 238), Color3.fromRGB(24, 32, 46), 0.0, Enum.Font.GothamSemibold)
+		elseif n == "BusDestFront" then
+			attachSign(desc, Enum.NormalId.Front, "24  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(18, 20, 24), Color3.fromRGB(245, 192, 38), 0.0, Enum.Font.Code)
+		elseif n == "MetroSignBoard" then
+			attachSign(desc, Enum.NormalId.Right, "М  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(22, 92, 56), Color3.fromRGB(245, 248, 245), 0.0, Enum.Font.GothamBlack)
+		end
+	end
+end
 
-local function setupWorldSignage()
-	for _, desc in ipairs(workspace:GetDescendants()) do
-		if desc:IsA("BasePart") then
-			local n = desc.Name
-			if n == "HotelUkraineSignBoard" then
-				attachSign(desc, Enum.NormalId.Back, "ГОТЕЛЬ  «УКРАЇНА»  •  HOTEL UKRAINE", Color3.fromRGB(28, 34, 48), Color3.fromRGB(255, 224, 128), 0.1, Enum.Font.Antique, true)
-			elseif n == "StageBannerMain" then
-				attachSign(desc, Enum.NormalId.Back, "МАЙДАН НЕЗАЛЕЖНОСТІ  •  КИЇВ\nУКРАЇНА — ЦЕ ЄВРОПА", Color3.fromRGB(0, 87, 183), Color3.fromRGB(255, 221, 0), 0.0, Enum.Font.GothamBlack, true)
-			elseif n == "ConservatorySign" then
-				attachSign(desc, Enum.NormalId.Right, "НАЦІОНАЛЬНА МУЗИЧНА АКАДЕМІЯ УКРАЇНИ", Color3.fromRGB(52, 42, 34), Color3.fromRGB(250, 236, 198), 0.05, Enum.Font.Antique, false)
-			elseif n == "PostOfficeSign" then
-				attachSign(desc, Enum.NormalId.Front, "ГОЛОВПОШТАМТ  •  УКРПОШТА", Color3.fromRGB(36, 46, 72), Color3.fromRGB(255, 218, 92), 0.05, Enum.Font.GothamBold, false)
-			elseif n == "TradeUnionsClockFace" then
-				for _, face in ipairs({Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right}) do
-					local lbl = attachSign(desc, face, "19:45\n-4°C  КИЇВ", Color3.fromRGB(10, 14, 24), Color3.fromRGB(255, 212, 72), 0.0, Enum.Font.Code, false)
-					if lbl then
-						table.insert(clockLabels, lbl)
+------------------------------------------------------------------------
+-- MASSIVE REALISTIC CROWD SEA SPAWNER (~1,350 figures + ~220 flags)
+-- Colors sourced from erika:8100 (qwen3.6-35b-a3b-awq) Kyiv winter palette
+------------------------------------------------------------------------
+local flagParts = {}
+
+local function spawnDenseCrowdSea()
+	local seaFolder = Instance.new("Folder")
+	seaFolder.Name = "DenseCrowdSea"
+	seaFolder.Parent = workspace
+
+	local coatPalette = {
+		Color3.fromRGB(22, 24, 28),
+		Color3.fromRGB(34, 38, 44),
+		Color3.fromRGB(46, 48, 54),
+		Color3.fromRGB(28, 32, 38),
+		Color3.fromRGB(52, 54, 60),
+		Color3.fromRGB(38, 34, 34),
+		Color3.fromRGB(30, 40, 52),
+		Color3.fromRGB(58, 44, 42),
+		Color3.fromRGB(42, 50, 44),
+		Color3.fromRGB(24, 28, 34),
+		Color3.fromRGB(68, 66, 64),
+		Color3.fromRGB(20, 56, 108),
+	}
+	local headPalette = {
+		Color3.fromRGB(32, 34, 38),
+		Color3.fromRGB(52, 48, 46),
+		Color3.fromRGB(78, 66, 58),
+		Color3.fromRGB(172, 148, 132),
+		Color3.fromRGB(118, 46, 48),
+		Color3.fromRGB(28, 56, 98),
+		Color3.fromRGB(192, 186, 176),
+	}
+
+	-- Exclusion zones so crowd fills the square organically without clipping inside structures
+	local function isBlocked(x, z)
+		-- Spawn walkway pocket
+		if (x + 8)^2 + (z - 48)^2 < 64 then return true end
+		-- Independence Spire base
+		if (x + 92)^2 + (z + 8)^2 < 460 then return true end
+		-- Yolka tree center
+		if (x + 10)^2 + (z + 28)^2 < 210 then return true end
+		-- Civic Stage right foreground
+		if x > 50 and x < 102 and z > 52 and z < 105 then return true end
+		-- Sloped Globus glass wall & Hotel hill
+		if x < -102 and z < 24 then return true end
+		-- Conservatory footprint
+		if x > -84 and x < -8 and z < -54 then return true end
+		-- Curved Post Office & right arcade
+		if x > 92 then return true end
+		-- Bus station bay on far left foreground
+		if x < -95 and z > 66 then return true end
+		-- Left foreground tent cluster
+		if x > -98 and x < -54 and z > 52 and z < 118 then return true end
+		return false
+	end
+
+	local rng = Random.new(201312)
+
+	-- Zones: (count, xMin, xMax, zMin, zMax, flagChance)
+	local zones = {
+		{ 620, -90, 88, -48, 56, 0.14 },   -- Core Maidan square sea of people
+		{ 380, -88, 52, 54, 128, 0.16 },   -- Foreground plaza packing toward Trade Unions
+		{ 280, -4, 88, -145, -48, 0.10 },  -- Crowd pouring down Khreshchatyk toward Post Office/background
+		{ 120, -96, -42, 16, 62, 0.15 },   -- Around Spire & left plaza
+	}
+
+	for _, zone in ipairs(zones) do
+		local count, x0, x1, z0, z1, flagProb = zone[1], zone[2], zone[3], zone[4], zone[5], zone[6]
+		for _ = 1, count do
+			local x = rng:NextNumber(x0, x1)
+			local z = rng:NextNumber(z0, z1)
+			if not isBlocked(x, z) then
+				local h = rng:NextNumber(4.5, 5.4)
+				local yaw = rng:NextNumber(0, math.pi * 2)
+				local coat = coatPalette[rng:NextInteger(1, #coatPalette)]
+
+				local body = Instance.new("Part")
+				body.Name = "CrowdFigure"
+				body.Anchored = true
+				body.CanCollide = false
+				body.CastShadow = false
+				body.Material = Enum.Material.Fabric
+				body.Color = coat
+				body.Size = Vector3.new(rng:NextNumber(1.85, 2.25), h * 0.78, rng:NextNumber(1.1, 1.35))
+				body.CFrame = CFrame.new(x, h * 0.39, z) * CFrame.Angles(0, yaw, 0)
+				body.Parent = seaFolder
+
+				local head = Instance.new("Part")
+				head.Name = "CrowdHead"
+				head.Shape = Enum.PartType.Ball
+				head.Anchored = true
+				head.CanCollide = false
+				head.CastShadow = false
+				head.Material = Enum.Material.SmoothPlastic
+				head.Color = headPalette[rng:NextInteger(1, #headPalette)]
+				head.Size = Vector3.new(1.18, 1.18, 1.18)
+				head.CFrame = CFrame.new(x, h * 0.88, z)
+				head.Parent = seaFolder
+
+				-- Flags rising above the crowd sea (65% Ukraine, 25% EU blue/gold, 10% white civic banner)
+				if rng:NextNumber() < flagProb then
+					local poleH = rng:NextNumber(8.5, 13.5)
+					local pole = Instance.new("Part")
+					pole.Name = "CrowdFlagPole"
+					pole.Anchored = true
+					pole.CanCollide = false
+					pole.CastShadow = false
+					pole.Material = Enum.Material.Metal
+					pole.Color = Color3.fromRGB(165, 168, 174)
+					pole.Size = Vector3.new(0.14, poleH, 0.14)
+					pole.CFrame = CFrame.new(x + 0.5, poleH / 2 + 1.5, z) * CFrame.Angles(rng:NextNumber(-0.08, 0.08), yaw, rng:NextNumber(-0.08, 0.08))
+					pole.Parent = seaFolder
+
+					local rFlag = rng:NextNumber()
+					local topY = poleH + 0.8
+					if rFlag < 0.65 then
+						-- Ukrainian Blue & Yellow flag
+						local ft = Instance.new("Part")
+						ft.Name = "CrowdFlag"
+						ft.Anchored = true
+						ft.CanCollide = false
+						ft.CastShadow = false
+						ft.Material = Enum.Material.Fabric
+						ft.Color = Color3.fromRGB(10, 86, 178)
+						ft.Size = Vector3.new(3.6, 1.05, 0.09)
+						ft.CFrame = CFrame.new(x + 2.2, topY, z) * CFrame.Angles(0, yaw, 0)
+						ft.Parent = seaFolder
+
+						local fb = ft:Clone()
+						fb.Color = Color3.fromRGB(242, 206, 28)
+						fb.CFrame = CFrame.new(x + 2.2, topY - 1.05, z) * CFrame.Angles(0, yaw, 0)
+						fb.Parent = seaFolder
+
+						table.insert(flagParts, { part = ft, baseCF = ft.CFrame, phase = rng:NextNumber(0, 6.28), speed = rng:NextNumber(2.4, 3.8) })
+						table.insert(flagParts, { part = fb, baseCF = fb.CFrame, phase = rng:NextNumber(0, 6.28), speed = rng:NextNumber(2.4, 3.8) })
+					elseif rFlag < 0.90 then
+						-- EU Blue flag with gold accent center
+						local eu = Instance.new("Part")
+						eu.Name = "CrowdFlagEU"
+						eu.Anchored = true
+						eu.CanCollide = false
+						eu.CastShadow = false
+						eu.Material = Enum.Material.Fabric
+						eu.Color = Color3.fromRGB(12, 48, 138)
+						eu.Size = Vector3.new(3.4, 2.0, 0.09)
+						eu.CFrame = CFrame.new(x + 2.1, topY - 0.5, z) * CFrame.Angles(0, yaw, 0)
+						eu.Parent = seaFolder
+						table.insert(flagParts, { part = eu, baseCF = eu.CFrame, phase = rng:NextNumber(0, 6.28), speed = rng:NextNumber(2.4, 3.8) })
+					else
+						-- White/red-accent civic banner
+						local wb = Instance.new("Part")
+						wb.Name = "CrowdBanner"
+						wb.Anchored = true
+						wb.CanCollide = false
+						wb.CastShadow = false
+						wb.Material = Enum.Material.Fabric
+						wb.Color = Color3.fromRGB(224, 224, 226)
+						wb.Size = Vector3.new(3.2, 1.9, 0.09)
+						wb.CFrame = CFrame.new(x + 2.0, topY - 0.5, z) * CFrame.Angles(0, yaw, 0)
+						wb.Parent = seaFolder
+						table.insert(flagParts, { part = wb, baseCF = wb.CFrame, phase = rng:NextNumber(0, 6.28), speed = rng:NextNumber(2.2, 3.4) })
 					end
 				end
-			elseif n == "BusStationSign" then
-				attachSign(desc, Enum.NormalId.Front, "АВТОБУСНА ЗУПИНКА  •  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(0, 87, 183), Color3.fromRGB(255, 255, 255), 0.0, Enum.Font.GothamBold, false)
-				attachSign(desc, Enum.NormalId.Back, "АВТОБУСНА ЗУПИНКА  •  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(0, 87, 183), Color3.fromRGB(255, 255, 255), 0.0, Enum.Font.GothamBold, false)
-			elseif n == "BusTimetableBoard" then
-				attachSign(desc, Enum.NormalId.Front, "КИЇВПАСТРАНС\n№ 24  Музей — Майдан — Залізничний вокзал\n№ 62  Ботанічний сад — Контрактова пл.\n№ 114 Вокзал — Троєщина", Color3.fromRGB(238, 242, 248), Color3.fromRGB(18, 32, 62), 0.0, Enum.Font.GothamSemibold, false)
-			elseif n == "BusDestFront" then
-				attachSign(desc, Enum.NormalId.Left, "24  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(16, 18, 22), Color3.fromRGB(255, 196, 38), 0.0, Enum.Font.Code, false)
-			elseif n == "BusDestSide" then
-				attachSign(desc, Enum.NormalId.Front, "24  КИЇВ  •  ХРЕЩАТИК — ВОКЗАЛ", Color3.fromRGB(16, 18, 22), Color3.fromRGB(255, 196, 38), 0.0, Enum.Font.Code, false)
-			elseif n == "MetroSignBoard" then
-				attachSign(desc, Enum.NormalId.Front, "М   МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(18, 92, 54), Color3.fromRGB(255, 255, 255), 0.0, Enum.Font.GothamBlack, false)
-				attachSign(desc, Enum.NormalId.Back, "М   МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(18, 92, 54), Color3.fromRGB(255, 255, 255), 0.0, Enum.Font.GothamBlack, false)
-			elseif n == "TeaTentSign" then
-				attachSign(desc, Enum.NormalId.Front, "ГАРЯЧИЙ ЧАЙ  •  HOT TEA & WARMING TENT", Color3.fromRGB(255, 221, 0), Color3.fromRGB(0, 62, 138), 0.0, Enum.Font.GothamBold, false)
-				attachSign(desc, Enum.NormalId.Back, "ГАРЯЧИЙ ЧАЙ  •  HOT TEA & WARMING TENT", Color3.fromRGB(255, 221, 0), Color3.fromRGB(0, 62, 138), 0.0, Enum.Font.GothamBold, false)
-			elseif n == "CoffeeKioskSign" then
-				attachSign(desc, Enum.NormalId.Front, "КАВА  •  ЧАЙ  •  КИЇВСЬКА ВИПІЧКА", Color3.fromRGB(48, 30, 22), Color3.fromRGB(255, 226, 152), 0.0, Enum.Font.GothamBold, false)
-			elseif string.sub(n, 1, 8) == "Placard_" then
-				local idx = tonumber(string.sub(n, 9)) or 1
-				local slogans = {
-					"УКРАЇНА\nЦЕ ЄВРОПА",
-					"СЛАВА\nУКРАЇНІ!",
-					"КИЇВ\nРАЗОМ",
-					"МАЙДАН\nНЕЗАЛЕЖНОСТІ",
-					"СВОБОДА\nІ ГІДНІСТЬ",
-					"МИ — УКРАЇНА",
-				}
-				local txt = slogans[((idx - 1) % #slogans) + 1]
-				local bg = (idx % 2 == 0) and Color3.fromRGB(0, 87, 183) or Color3.fromRGB(255, 218, 40)
-				local fg = (idx % 2 == 0) and Color3.fromRGB(255, 224, 48) or Color3.fromRGB(0, 62, 140)
-				attachSign(desc, Enum.NormalId.Front, txt, bg, fg, 0.0, Enum.Font.GothamBlack, false)
-				attachSign(desc, Enum.NormalId.Back, txt, bg, fg, 0.0, Enum.Font.GothamBlack, false)
 			end
 		end
 	end
 end
 
-setupWorldSignage()
+spawnDenseCrowdSea()
 
-------------------------------------------------------------------------
--- WINTER SNOWFALL PARTICLE SYSTEM
-------------------------------------------------------------------------
-local function spawnSnowSystem()
-	local snowFolder = Instance.new("Folder")
-	snowFolder.Name = "WinterSnow"
-	snowFolder.Parent = workspace
-
-	local gridCoords = {
-		{-90, -40}, {0, -40}, {90, -40},
-		{-90, 45},  {0, 45},  {90, 45},
-		{-90, 125}, {0, 125}, {90, 125},
-	}
-
-	for i, pos in ipairs(gridCoords) do
-		local emitterPart = Instance.new("Part")
-		emitterPart.Name = "SnowEmitter_" .. i
-		emitterPart.Size = Vector3.new(95, 1, 95)
-		emitterPart.CFrame = CFrame.new(pos[1], 110, pos[2])
-		emitterPart.Anchored = true
-		emitterPart.CanCollide = false
-		emitterPart.Transparency = 1
-		emitterPart.Parent = snowFolder
-
-		local pe = Instance.new("ParticleEmitter")
-		pe.Name = "Snowflakes"
-		pe.Rate = 48
-		pe.Lifetime = NumberRange.new(9, 14)
-		pe.Speed = NumberRange.new(7, 12)
-		pe.EmissionDirection = Enum.NormalId.Bottom
-		pe.SpreadAngle = Vector2.new(18, 18)
-		pe.Acceleration = Vector3.new(2.2, -0.5, 1.0)
-		pe.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.25),
-			NumberSequenceKeypoint.new(0.5, 0.35),
-			NumberSequenceKeypoint.new(1, 0.15),
+-- Also register baked flags for flutter animation
+for _, desc in ipairs(workspace:GetDescendants()) do
+	if desc:IsA("BasePart") and (desc.Name == "FlagTop" or desc.Name == "FlagBottom" or desc.Name == "PlazaFlagTop" or desc.Name == "PlazaFlagBottom") then
+		table.insert(flagParts, {
+			part = desc,
+			baseCF = desc.CFrame,
+			phase = math.random() * 6.28,
+			speed = 2.5 + math.random() * 1.2,
 		})
-		pe.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.3),
-			NumberSequenceKeypoint.new(0.85, 0.25),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		pe.Color = ColorSequence.new(Color3.fromRGB(235, 244, 255))
-		pe.LightEmission = 0.25
-		pe.Parent = emitterPart
 	end
 end
 
-spawnSnowSystem()
+------------------------------------------------------------------------
+-- SUBTLE WINTER SNOW FLURRIES
+------------------------------------------------------------------------
+local snowFolder = Instance.new("Folder")
+snowFolder.Name = "WinterFlurries"
+snowFolder.Parent = workspace
+
+for i, pos in ipairs({{-80, -30}, {0, -30}, {80, -30}, {-80, 60}, {0, 60}, {80, 60}}) do
+	local p = Instance.new("Part")
+	p.Name = "SnowZone_" .. i
+	p.Size = Vector3.new(100, 1, 100)
+	p.CFrame = CFrame.new(pos[1], 115, pos[2])
+	p.Anchored = true
+	p.CanCollide = false
+	p.Transparency = 1
+	p.Parent = snowFolder
+
+	local pe = Instance.new("ParticleEmitter")
+	pe.Rate = 24
+	pe.Lifetime = NumberRange.new(10, 15)
+	pe.Speed = NumberRange.new(6, 10)
+	pe.EmissionDirection = Enum.NormalId.Bottom
+	pe.SpreadAngle = Vector2.new(16, 16)
+	pe.Acceleration = Vector3.new(1.8, -0.4, 0.8)
+	pe.Size = NumberSequence.new(0.22)
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	pe.Color = ColorSequence.new(Color3.fromRGB(232, 238, 246))
+	pe.Parent = p
+end
 
 ------------------------------------------------------------------------
--- INTERACTIVE CITIZENS (Standalone quotes + optional erika:8100 LLM)
+-- INTERACTIVE CITIZENS (Quotes authored by erika:8100 qwen3.6-35b-a3b-awq)
 ------------------------------------------------------------------------
 local CITIZEN_PROFILES = {
-	{
-		name = "Olena (Kyiv Student)",
-		role = "University student gathered near the Independence Spire with friends",
-		quote = "\"Look up at Berehynia shining above the snow — half our university walked down from Shevchenko Park tonight just to stand together and sing.\"",
-	},
-	{
-		name = "Taras (Architect)",
-		role = "Kyiv architect admiring the square from the hillside steps",
-		quote = "\"From these steps you can see all of Kyiv's history in one glance: Hotel Ukraine behind us, the Conservatory on the left, and the Trade Unions clock glowing across Khreshchatyk.\"",
-	},
-	{
-		name = "Iryna (Tea Volunteer)",
-		role = "Volunteer serving hot lemon tea from the warming tent",
-		quote = "\"Grab a cup of hot tea with lemon! People keep bringing thermoses and pastries from every neighborhood in Kyiv — nobody goes cold on Maidan.\"",
-	},
-	{
-		name = "Bohdan (Bus Driver — Route 24)",
-		role = "Kyivpastrans bus driver waiting at the Maidan bus stop",
-		quote = "\"Route 24 has been packed all evening. Folks are coming in from Obolon, Podil, and the left bank just to walk down Khreshchatyk and join the crowd.\"",
-	},
-	{
-		name = "Kateryna (Musician)",
-		role = "Violinist from the National Music Academy (Conservatory)",
-		quote = "\"Between speeches at the stage, you can hear folk songs and guitar chords echoing off the Conservatory columns. The acoustics of this square are unforgettable.\"",
-	},
-	{
-		name = "Dmytro (Engineer)",
-		role = "Software engineer holding a blue-and-yellow Ukrainian flag",
-		quote = "\"It's minus four out here, but everyone is smiling, sharing scarves, and talking about the future they want to build for Ukraine.\"",
-	},
+	{ name = "Olena Kovalenko (Near the Spire)", quote = "\"We stand here not to fight, but to remember who we are — wrapped in the cold, warmed by our shared hope.\"" },
+	{ name = "Mykola Shevchenko (By the Conservatory)", quote = "\"Look at the white columns of the Conservatory behind the crowd — between speeches you can hear folk songs echoing across the whole square.\"" },
+	{ name = "Iryna Bondarenko (Tea Volunteer)", quote = "\"Come grab hot tea with lemon by the tents! Neighbors from every district in Kyiv keep bringing thermoses and sandwiches.\"" },
+	{ name = "Taras Melnyk (By the Yolka)", quote = "\"Everyone hung their city's banner and blue-and-yellow flags on the Yolka frame — from Lviv to Kharkiv to Odesa, all of Ukraine is here.\"" },
+	{ name = "Bohdan Petrenko (Kyivpastrans Route 24)", quote = "\"Every bus pulling into the Maidan stop is full of students, grandparents, and families heading down Khreshchatyk together.\"" },
+	{ name = "Kateryna Lysenko (Hotel Ukraine Overlook)", quote = "\"From up on the hill beneath Hotel Ukraine you can see the whole sea of flags stretching all the way down Khreshchatyk.\"" },
+	{ name = "Dmytro Savchenko (Main Post Office Arcade)", quote = "\"Under the Post Office arches you get out of the wind and watch thousands of people moving peacefully across the square.\"" },
+	{ name = "Andriy Kravchuk (Near the Stage)", quote = "\"It's freezing out here, yet people are smiling, sharing gloves, and listening to music from the stage.\"" },
 }
 
 local function queryLocalLLM(profile, playerName)
-	if not USE_LOCAL_LLM then
-		return nil
-	end
+	if not USE_LOCAL_LLM then return nil end
 	local headers = { ["Content-Type"] = "application/json" }
-	if ERIKA_API_KEY ~= "" then
-		headers["Authorization"] = "Bearer " .. ERIKA_API_KEY
-	end
+	if ERIKA_API_KEY ~= "" then headers["Authorization"] = "Bearer " .. ERIKA_API_KEY end
 	local body = HttpService:JSONEncode({
 		model = ERIKA_MODEL,
 		max_tokens = 90,
-		temperature = 0.75,
+		temperature = 0.7,
+		chat_template_kwargs = { enable_thinking = false },
 		messages = {
-			{
-				role = "system",
-				content = "You are " .. profile.name .. ", " .. profile.role .. " at Maidan Nezalezhnosti in Kyiv during a peaceful winter evening civic gathering in 2013-2014. Respond in 1-2 warm, vivid, respectful sentences (no violence or graphic content).",
-			},
-			{
-				role = "user",
-				content = "Visitor " .. playerName .. " walks up in the snow and asks how the atmosphere on the square feels tonight.",
-			},
+			{ role = "system", content = "You are " .. profile.name .. " at Maidan Nezalezhnosti in Kyiv during a peaceful winter 2013-2014 civic gathering. Reply in 1-2 grounded, respectful sentences (no violence)." },
+			{ role = "user", content = playerName .. " asks what it feels like standing on Maidan today." },
 		},
 	})
 	local ok, res = pcall(function()
-		return HttpService:RequestAsync({
-			Url = ERIKA_URL,
-			Method = "POST",
-			Headers = headers,
-			Body = body,
-		})
+		return HttpService:RequestAsync({ Url = ERIKA_URL, Method = "POST", Headers = headers, Body = body })
 	end)
 	if ok and res and res.Success then
-		local decodedOk, decoded = pcall(function()
-			return HttpService:JSONDecode(res.Body)
-		end)
-		if decodedOk and decoded and decoded.choices and decoded.choices[1] and decoded.choices[1].message then
-			return decoded.choices[1].message.content
+		local decOk, dec = pcall(function() return HttpService:JSONDecode(res.Body) end)
+		if decOk and dec and dec.choices and dec.choices[1] and dec.choices[1].message then
+			return dec.choices[1].message.content
 		end
 	end
 	return nil
 end
 
-local function setupInteractiveCitizens()
-	local crowdFolder = workspace:FindFirstChild("Crowd")
-	if not crowdFolder then return end
-
-	local profileIdx = 1
+local crowdFolder = workspace:FindFirstChild("HeroCrowd")
+if crowdFolder then
+	local idx = 1
 	for _, npc in ipairs(crowdFolder:GetChildren()) do
 		if npc:IsA("Model") and string.find(npc.Name, "Interactive") then
 			local torso = npc:FindFirstChild("Torso")
 			if torso and torso:IsA("BasePart") then
-				local profile = CITIZEN_PROFILES[((profileIdx - 1) % #CITIZEN_PROFILES) + 1]
-				profileIdx += 1
-
+				local profile = CITIZEN_PROFILES[((idx - 1) % #CITIZEN_PROFILES) + 1]
+				idx += 1
 				local prompt = Instance.new("ProximityPrompt")
 				prompt.ActionText = "Talk"
 				prompt.ObjectText = profile.name
@@ -425,7 +565,6 @@ local function setupInteractiveCitizens()
 				prompt.HoldDuration = 0
 				prompt.KeyboardKeyCode = Enum.KeyCode.E
 				prompt.Parent = torso
-
 				prompt.Triggered:Connect(function(player)
 					local line = queryLocalLLM(profile, player.DisplayName) or profile.quote
 					CitizenDialogueEvent:FireClient(player, profile.name, line)
@@ -435,94 +574,24 @@ local function setupInteractiveCitizens()
 	end
 end
 
-setupInteractiveCitizens()
-
-------------------------------------------------------------------------
--- LIVE ANIMATIONS: Waving Ukrainian Flags, Gentle Crowd Sway, Clock
-------------------------------------------------------------------------
-local flagPivots = {}
-local crowdHeads = {}
-
-local crowdFolder = workspace:FindFirstChild("Crowd")
-if crowdFolder then
-	for _, npc in ipairs(crowdFolder:GetChildren()) do
-		if npc:IsA("Model") then
-			local head = npc:FindFirstChild("Head")
-			if head and head:IsA("BasePart") then
-				table.insert(crowdHeads, {
-					part = head,
-					baseCF = head.CFrame,
-					phase = math.random() * math.pi * 2,
-					speed = 0.8 + math.random() * 0.8,
-				})
-			end
-			for _, child in ipairs(npc:GetChildren()) do
-				if child:IsA("BasePart") and (child.Name == "FlagTop" or child.Name == "FlagBottom") then
-					table.insert(flagPivots, {
-						part = child,
-						baseCF = child.CFrame,
-						phase = math.random() * math.pi * 2,
-						speed = 2.6 + math.random() * 1.4,
-					})
-				end
-			end
-		end
-	end
-end
-
--- Also animate plaza monument flags
-for _, desc in ipairs(workspace:GetDescendants()) do
-	if desc:IsA("BasePart") and (desc.Name == "PlazaFlagTop" or desc.Name == "PlazaFlagBottom") then
-		table.insert(flagPivots, {
-			part = desc,
-			baseCF = desc.CFrame,
-			phase = math.random() * math.pi * 2,
-			speed = 2.4 + math.random() * 1.0,
-		})
-	end
-end
-
+-- Animate a rolling slice of flags each Heartbeat for silky 60+ FPS even with 300+ flags
 local elapsed = 0
-local clockAccum = 0
-
+local stride = 3
+local bucket = 0
 RunService.Heartbeat:Connect(function(dt)
 	elapsed += dt
-	clockAccum += dt
-
-	-- Subtle flag flutter in the winter breeze
-	for i = 1, #flagPivots do
-		local f = flagPivots[i]
-		local yaw = math.sin(elapsed * f.speed + f.phase) * 0.14
-		local roll = math.cos(elapsed * (f.speed * 0.7) + f.phase) * 0.04
+	bucket = (bucket % stride) + 1
+	for i = bucket, #flagParts, stride do
+		local f = flagParts[i]
+		local yaw = math.sin(elapsed * f.speed + f.phase) * 0.16
+		local roll = math.cos(elapsed * (f.speed * 0.7) + f.phase) * 0.05
 		f.part.CFrame = f.baseCF * CFrame.Angles(0, yaw, roll)
-	end
-
-	-- Gentle crowd head-turn / ambient life (throttle subset every frame)
-	for i = 1, #crowdHeads do
-		local h = crowdHeads[i]
-		local turn = math.sin(elapsed * h.speed + h.phase) * 0.18
-		local nod = math.sin(elapsed * (h.speed * 1.3) + h.phase) * 0.05
-		h.part.CFrame = h.baseCF * CFrame.Angles(nod, turn, 0)
-	end
-
-	-- Update Trade Unions clock tower every 2 seconds based on Lighting.ClockTime
-	if clockAccum >= 2.0 then
-		clockAccum = 0
-		local ct = Lighting.ClockTime
-		local hours = math.floor(ct) % 24
-		local mins = math.floor((ct - math.floor(ct)) * 60)
-		local temp = (hours >= 10 and hours <= 16) and "-1°C" or "-4°C"
-		local text = string.format("%02d:%02d\n%s  КИЇВ", hours, mins, temp)
-		for _, lbl in ipairs(clockLabels) do
-			lbl.Text = text
-		end
 	end
 end)
 
--- Spawn players cleanly overlooking the square
 Players.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function(char)
 		task.wait(0.2)
-		char:PivotTo(CFrame.new(0, 5, 58))
+		char:PivotTo(CFrame.new(-8, 5, 48))
 	end)
 end)
