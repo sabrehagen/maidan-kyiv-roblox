@@ -70,8 +70,8 @@ subLbl.Parent = header
 
 -- Right-side control panel
 local panel = Instance.new("Frame")
-panel.Size = UDim2.new(0, 206, 0, 502)
-panel.Position = UDim2.new(1, -222, 0, 16)
+panel.Size = UDim2.new(0, 210, 0, 562)
+panel.Position = UDim2.new(1, -226, 0, 16)
 panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
 panel.BackgroundTransparency = 0.24
 panel.BorderSizePixel = 0
@@ -180,6 +180,8 @@ for _, lm in ipairs({
 	{ "Main Post Office", "PostOffice" },
 	{ "North Plaza & Dome", "NorthDome" },
 	{ "Bus Station & Metro", "BusStation" },
+	{ "Underground Metro", "Underground" },
+	{ "Globus Mall Atrium", "GlobusAtrium" },
 }) do
 	addBtn(lm[1], Color3.fromRGB(30, 38, 52), function()
 		setCamMode("Walk")

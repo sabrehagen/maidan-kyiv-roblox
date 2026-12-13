@@ -1,0 +1,63 @@
+{
+  "model": "qwen3.6-35b-a3b-awq",
+  "agents": 6,
+  "wall_seconds": 60.11,
+  "total_completion_tokens": 32958,
+  "aggregate_tps": 548.3,
+  "results": [
+    {
+      "id": "agent1_hotel_arch",
+      "file": "/home/erika/repositories/sabrehagen/maidan-kyiv-roblox/modules/mod_hotel_arch.py",
+      "seconds": 58.04,
+      "prompt_tokens": 1536,
+      "completion_tokens": 6000,
+      "tps": 103.4,
+      "lines": 470
+    },
+    {
+      "id": "agent2_buses_traffic",
+      "file": "/home/erika/repositories/sabrehagen/maidan-kyiv-roblox/modules/mod_buses_traffic.py",
+      "seconds": 60.1,
+      "prompt_tokens": 1660,
+      "completion_tokens": 6000,
+      "tps": 99.8,
+      "lines": 625
+    },
+    {
+      "id": "agent3_underground",
+      "file": "/home/erika/repositories/sabrehagen/maidan-kyiv-roblox/modules/mod_underground.py",
+      "seconds": 58.04,
+      "prompt_tokens": 1821,
+      "completion_tokens": 6000,
+      "tps": 103.4,
+      "lines": 383
+    },
+    {
+      "id": "agent4_streetscape",
+      "file": "/home/erika/repositories/sabrehagen/maidan-kyiv-roblox/modules/mod_streetscape.py",
+      "seconds": 52.57,
+      "prompt_tokens": 1591,
+      "completion_tokens": 5170,
+      "tps": 98.4,
+      "lines": 275
+    },
+    {
+      "id": "agent5_crowd_pickets",
+      "file": "/home/erika/repositories/sabrehagen/maidan-kyiv-roblox/modules/mod_crowd_pickets.py",
+      "seconds": 60.1,
+      "prompt_tokens": 2002,
+      "completion_tokens": 6000,
+      "tps": 99.8,
+      "lines": 283
+    },
+    {
+      "id": "agent6_runtime_lua",
+      "file": "/home/erika/repositories/sabrehagen/maidan-kyiv-roblox/modules/mod_runtime_v4.lua",
+      "seconds": 38.24,
+      "prompt_tokens": 1715,
+      "completion_tokens": 3788,
+      "tps": 99.0,
+      "lines": 377
+    }
+  ]
+}

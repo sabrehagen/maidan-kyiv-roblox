@@ -1,31 +1,31 @@
-# Maidan Nezalezhnosti (Kyiv) — Roblox Studio Experience
+# Maidan Nezalezhnosti (Kyiv) — Roblox Studio Place (`v4`)
 
-Self-contained Roblox Studio place (`.rbxlx`) depicting **Maidan Nezalezhnosti (Independence Square), Kyiv, Ukraine** during the peaceful winter civic gatherings of 2013–2014.
+A 1:1 satellite-scale (`1 meter = 2 studs`) Roblox Studio recreation of **Maidan Nezalezhnosti (Independence Square), Kyiv** during the winter 2013–2014 civic gathering, built with **parallel multi-agent code generation on `erika:8100`** (`qwen3.6-35b-a3b-awq` across 2× RTX 4090 48 GB GPUs).
 
-## Included Landmarks & Features
-- **Hotel Ukraine (Готель «Україна»)** crowning Instytutska Hill with stepped classical tower, wings, warm lit hotel windows, rooftop spire, and glowing sign.
-- **Independence Monument / Spire (Монумент Незалежності)** with arched white marble colonnade, tall fluted column, uplights, and gilded Berehynia statue holding a viburnum branch.
-- **Adjacent Landmarks:**
-  - **Kyiv Conservatory (National Music Academy)** with corner rotunda and Corinthian portico.
-  - **Trade Unions Building (Будинок профспілок)** with white vertical concrete fins and glowing 4-sided **Corner Clock Tower**.
-  - **Main Post Office (Головпоштамт)** & Khreshchatyk skyline facades.
-  - **Globus Underground Mall** glowing glass domes on the plaza.
-- **Bus Station & Transit Hub:** Sheltered Kyiv bus stop (`Автобусна зупинка • Майдан Незалежності`), route timetable board, coffee/pastry kiosk, glowing green **"M"** Maidan metro entrance, and **two Kyiv city buses** (Route 24 yellow Kyivpastrans bus parked in the bay + blue-and-yellow bus on Khreshchatyk).
-- **Peaceful Crowd & Atmosphere:** 126 stylized winter citizens in coats, scarves, and beanies waving Ukrainian flags and civic placards around the plaza, stage, warming/tea tents, bus station, and Hotel Ukraine terrace — with **12 interactive citizens (`E`)**, snowfall particles, Future Lighting presets, landmark teleport HUD, and an aerial drone orbit camera.
+![Trade Unions Balcony View](previews/v4_balcony.png)
+![Crowd with Animated Pickets & Pitchforks](previews/v4_pickets_crowd.png)
+![Walkable Route 24 Bus, Moving Khreshchatyk Transit & Metro](previews/v4_bus_metro.png)
 
-## Opening in Roblox Studio
-1. Copy `maidan-kyiv.rbxlx` to your Windows/Mac machine.
-2. Double-click `maidan-kyiv.rbxlx` to open it in **Roblox Studio** (the entire 3D square is baked directly into the file so you see it immediately in Edit Mode).
-3. Press **F5 (Play)** for falling snow, glowing Ukrainian signage, live clock tower, waving flags, landmark teleports, aerial drone camera, lighting presets, and citizen conversations.
+## Quick Open (Roblox Studio)
+- **Ready-to-open place file:** [`maidan-kyiv.rbxlx`](maidan-kyiv.rbxlx) (**6,405 baked 3D parts**, **78 lights**)
+- Double-click `maidan-kyiv.rbxlx` in Roblox Studio and press **F5 (Play)**.
+- Use the right-hand HUD for **Trade Unions Photo Angle**, **Satellite Overhead Map**, **Aerial Drone Orbit**, **4 Lighting Moods** (*Overcast Photo*, *Blue Hour*, *Golden Dusk*, *Kyiv Night*), and **10 Landmark Teleports** (including **Underground Metro** & **Globus Mall Atrium**).
 
-## Optional: Live Local AI Citizen Dialogue (`erika:8100`)
-In Studio, open `ServerScriptService/MaidanRuntime`, enable **Game Settings → Security → Allow HTTP Requests**, and set:
-```lua
-local USE_LOCAL_LLM = true
-local ERIKA_URL = "http://<erika-lan-or-tailscale-ip>:8100/v1/chat/completions"
-```
+## Generated Assets & `erika:8100` Multi-Agent Run
+All v4 detail modules were fanned out concurrently to **`erika:8100` (`qwen3.6-35b-a3b-awq`)** — generating **32,958 tokens in 60.1s (548.3 aggregate tok/s across 2× RTX 4090s)**, followed by a targeted 4-agent compact pass (**110–122 tok/s/stream**) and code review/integration:
 
-## Regenerating
-```bash
-python3 build_maidan.py
-```
+| Asset | Purpose |
+|---|---|
+| [`maidan-kyiv.rbxlx`](maidan-kyiv.rbxlx) | Complete self-contained Roblox Studio place (6,405 parts) |
+| [`build_maidan.py`](build_maidan.py) | Master 1:1 satellite-scale place assembler |
+| [`erika_design_specs.json`](erika_design_specs.json) | 4-way parallel `erika:8100` run (3.76s, ~418 tok/s): Kyiv winter palette, architecture, flags & citizen dialogue |
+| [`erika_swarm_v4.py`](erika_swarm_v4.py) & [`erika_swarm_v4_stats.json`](erika_swarm_v4_stats.json) | 6-agent parallel code-gen orchestrator & benchmark telemetry |
+| [`modules/mod_hotel_arch.py`](modules/mod_hotel_arch.py) | Agent 1: Hotel Ukraine colonnaded portico, window sills/mullions, rooftop balustrade & spire; Conservatory arched portals & pediment; Post Office arches & lamps |
+| [`modules/mod_buses_traffic.py`](modules/mod_buses_traffic.py) | Agent 2: Walkable interior Kyivpastrans Route 24 bus with animated sliding doors + moving Khreshchatyk buses & trolleybus |
+| [`modules/mod_underground.py`](modules/mod_underground.py) | Agent 3: Walkable underground Metro stairs, pedestrian concourse (*perekhid*) & lit Globus Underground Mall atrium |
+| [`modules/mod_streetscape.py`](modules/mod_streetscape.py) | Agent 4: Kyiv historic double-globe streetlamps, trolleybus catenary poles/wires, snow-dusted winter chestnut trees & street furniture |
+| [`modules/mod_crowd_pickets.py`](modules/mod_crowd_pickets.py) | Agent 5: 65 picket sign holders, 30 rustic pitchfork holders (animated pumping up & down) & 12 strolling pedestrians |
+| [`modules/mod_runtime_v4.lua`](modules/mod_runtime_v4.lua) | Agent 6: Luau runtime for rhythmic picket/pitchfork chant-wave pumping, sliding bus doors, moving transit fleet, walkers & underground signage |
+| [`src/ServerScriptService/MaidanRuntime.server.lua`](src/ServerScriptService/MaidanRuntime.server.lua) | Core runtime: lighting presets, snow flurries, ~1,440 runtime crowd sea, interactive citizens (with optional live `erika:8100` LLM toggle) |
+| [`src/StarterPlayer/StarterPlayerScripts/MaidanHUD.client.lua`](src/StarterPlayer/StarterPlayerScripts/MaidanHUD.client.lua) | Explorer HUD (cameras, teleports, lighting moods, citizen dialogue) |
+| [`previews/`](previews/) | Rendered 3D camera verification PNGs |

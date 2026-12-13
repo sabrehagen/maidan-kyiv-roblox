@@ -314,8 +314,17 @@ C_BUS_BLUE = (24, 72, 142)
 def build_roads_and_plazas(b: RbxBuilder) -> str:
     items: List[str] = []
 
-    # Wide city base ground
-    items.append(b.part("KyivCityGround", (0, -3.5, 40), (1600, 5, 1600), C_PLAZA_DARK, "Concrete"))
+    # Flush East Sidewalk slab along Bus Station & Metro Entrance (X=85..380, Z=31..72, split around Metro stairwell X=140..152, Z=42.8..68.5)
+    items.append(b.part("EastSidewalk_W", (112.5, -0.35, 51.5), (55.0, 0.9, 41.0), C_PLAZA_STONE, "Pavement"))
+    items.append(b.part("EastSidewalk_E", (266.0, -0.35, 51.5), (228.0, 0.9, 41.0), C_PLAZA_STONE, "Pavement"))
+    items.append(b.part("EastSidewalk_MetroFront", (146.0, -0.35, 36.9), (12.0, 0.9, 11.8), C_PLAZA_STONE, "Pavement"))
+    items.append(b.part("EastSidewalk_MetroBack", (146.0, -0.35, 70.25), (12.0, 0.9, 3.5), C_PLAZA_STONE, "Pavement"))
+
+    # Wide city base ground split around Metro stairwell shaft (X=139.5..152.5, Z=42.5..68.0) so players walk straight underground!
+    items.append(b.part("KyivCityGround_W", (-330.25, -3.5, 40), (939.5, 5, 1600), C_PLAZA_DARK, "Concrete"))
+    items.append(b.part("KyivCityGround_E", (476.25, -3.5, 40), (647.5, 5, 1600), C_PLAZA_DARK, "Concrete"))
+    items.append(b.part("KyivCityGround_N", (146.0, -3.5, -358.75), (13.0, 5, 802.5), C_PLAZA_DARK, "Concrete"))
+    items.append(b.part("KyivCityGround_S", (146.0, -3.5, 454.0), (13.0, 5, 772.0), C_PLAZA_DARK, "Concrete"))
 
     # --- Khreshchatyk Boulevard (8 lanes, 64 studs wide, Z=0 straight on E side, gentle SW curve on W side!) ---
     # East & central straight section (X = -80 .. +460, Z = 0)
@@ -792,35 +801,7 @@ def build_east_adjacent_and_bus_station(b: RbxBuilder, rng: random.Random) -> st
     ]
     items.append(b.model("MetroEntrance", metro))
 
-    # Yellow Kyivpastrans Route 24 City Bus in the exact spot of the yellow bus visible on the satellite photo!
-    bx, bz = 178.0, 24.0
-    bus = [
-        b.part("BusChassis", (bx, 1.9, bz), (28.0, 1.3, 7.8), (38, 40, 44), "Metal"),
-        b.part("BusBody", (bx, 3.9, bz), (28.4, 3.0, 8.4), C_BUS_YELLOW, "SmoothPlastic", reflectance=0.12),
-        b.part("BusStripe", (bx, 3.1, bz), (28.5, 0.7, 8.52), C_BUS_BLUE, "SmoothPlastic"),
-        b.part("BusGlass", (bx, 7.0, bz), (28.0, 3.3, 8.2), C_WINDOW_DAY, "Glass", transparency=0.32, reflectance=0.25),
-        b.part("BusRoof", (bx, 9.2, bz), (28.4, 1.0, 8.4), C_BUS_YELLOW, "SmoothPlastic"),
-        b.part("BusHVAC", (bx + 1.0, 10.2, bz), (7.0, 0.9, 4.6), (206, 210, 214), "Metal"),
-        b.part("BusDestFront", (bx + 14.3, 8.3, bz), (0.3, 1.1, 5.4), (18, 20, 24), "SmoothPlastic"),
-    ]
-    for wx in (-8.5, 8.5):
-        for wz in (-4.0, 4.0):
-            bus.append(b.cyl_z("BusWheel", (bx + wx, 1.7, bz + wz), 1.7, 1.1, (26, 28, 32), "SmoothPlastic"))
-    items.append(b.model("KyivBus_Route24", bus))
-
-    # Second blue-and-yellow Kyiv shuttle bus approaching westbound on Khreshchatyk
-    bx2, bz2 = 248.0, -14.0
-    bus2 = [
-        b.part("Bus2Body", (bx2, 3.9, bz2), (26.0, 3.0, 8.2), C_BUS_BLUE, "SmoothPlastic"),
-        b.part("Bus2Stripe", (bx2, 3.1, bz2), (26.1, 0.7, 8.32), C_UA_YELLOW, "SmoothPlastic"),
-        b.part("Bus2Glass", (bx2, 7.0, bz2), (25.6, 3.3, 8.0), C_WINDOW_DAY, "Glass", transparency=0.32),
-        b.part("Bus2Roof", (bx2, 9.2, bz2), (26.0, 1.0, 8.2), C_BUS_BLUE, "SmoothPlastic"),
-    ]
-    for wx in (-8.0, 8.0):
-        for wz in (-3.9, 3.9):
-            bus2.append(b.cyl_z("Bus2Wheel", (bx2 + wx, 1.7, bz2 + wz), 1.7, 1.1, (26, 28, 32), "SmoothPlastic"))
-    items.append(b.model("KyivBus_Khreshchatyk", bus2))
-
+    # Walkable Route 24 bus & moving Khreshchatyk transit fleet are now built by modules/mod_buses_traffic.py
     return b.folder("EastAdjacentAndBusStation", items)
 
 
@@ -1017,7 +998,17 @@ def build_place_xml(root_dir: Path) -> Tuple[str, int, int]:
     rng = random.Random(20131208)
 
     server_src = (root_dir / "src/ServerScriptService/MaidanRuntime.server.lua").read_text(encoding="utf-8")
+    v4_lua = root_dir / "modules/mod_runtime_v4.lua"
+    if v4_lua.exists():
+        server_src = server_src + "\n\n" + v4_lua.read_text(encoding="utf-8")
     client_src = (root_dir / "src/StarterPlayer/StarterPlayerScripts/MaidanHUD.client.lua").read_text(encoding="utf-8")
+
+    # Import v4 parallel detail modules authored on erika:8100 (qwen3.6-35b-a3b-awq)
+    from modules.mod_hotel_arch import build_architectural_details
+    from modules.mod_buses_traffic import build_detailed_buses_and_traffic
+    from modules.mod_underground import build_underground_metro_and_globus
+    from modules.mod_streetscape import build_kyiv_streetscape
+    from modules.mod_crowd_pickets import build_animated_picket_and_pitchfork_crowd
 
     # Startup Studio Camera: Trade Unions Balcony looking SW across Maidan (matches the protest photo!)
     cam_pos = (96.0, 82.0, -44.0)
@@ -1077,6 +1068,11 @@ def build_place_xml(root_dir: Path) -> Tuple[str, int, int]:
         build_east_adjacent_and_bus_station(b, rng),
         build_gathering_props(b),
         build_baked_crowd(b, rng),
+        build_architectural_details(b, rng),
+        build_detailed_buses_and_traffic(b, rng),
+        build_underground_metro_and_globus(b, rng),
+        build_kyiv_streetscape(b, rng),
+        build_animated_picket_and_pitchfork_crowd(b, rng),
     ]
 
     workspace_item = b.item(

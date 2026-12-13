@@ -125,14 +125,17 @@ local PRESETS = {
 	},
 }
 
--- Track toggleable evening windows & streetlamps
+-- Track toggleable evening windows, streetlamps & night-only lights (underground lights stay enabled!)
 local nightWindowParts = {}
+local nightLampGlobes = {}
 local nightLightObjects = {}
 
 for _, desc in ipairs(workspace:GetDescendants()) do
 	if desc:IsA("BasePart") and desc.Name == "LitCapableWindow" then
 		table.insert(nightWindowParts, desc)
-	elseif desc:IsA("PointLight") or desc:IsA("SpotLight") then
+	elseif desc:IsA("BasePart") and desc.Name == "StreetLampGlobe" then
+		table.insert(nightLampGlobes, desc)
+	elseif (desc:IsA("PointLight") or desc:IsA("SpotLight")) and not desc.Enabled then
 		table.insert(nightLightObjects, desc)
 	end
 end
@@ -180,6 +183,18 @@ local function applyLightingPreset(presetName)
 			w.Color = Color3.fromRGB(48, 54, 62)
 		end
 	end
+	for i = 1, #nightLampGlobes do
+		local g = nightLampGlobes[i]
+		if p.NightLights then
+			g.Material = Enum.Material.Neon
+			g.Color = Color3.fromRGB(255, 226, 162)
+			g.Transparency = 0.05
+		else
+			g.Material = Enum.Material.Glass
+			g.Color = Color3.fromRGB(236, 238, 242)
+			g.Transparency = 0.35
+		end
+	end
 	for i = 1, #nightLightObjects do
 		nightLightObjects[i].Enabled = p.NightLights
 	end
@@ -216,6 +231,8 @@ local LANDMARK_SPAWNS = {
 	PostOffice = CFrame.new(-88, 5, -26) * CFrame.Angles(0, 0, 0),
 	NorthDome = CFrame.new(4, 5, -186) * CFrame.Angles(0, 0, 0),
 	BusStation = CFrame.new(168, 5, 34) * CFrame.Angles(0, -math.pi / 2, 0),
+	Underground = CFrame.new(136, -15, 72) * CFrame.Angles(0, math.pi / 2, 0),
+	GlobusAtrium = CFrame.new(8, -15, 108) * CFrame.Angles(0, math.pi, 0),
 }
 
 TeleportEvent.OnServerEvent:Connect(function(player, key)
