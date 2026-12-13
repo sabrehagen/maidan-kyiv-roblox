@@ -70,8 +70,8 @@ subLbl.Parent = header
 
 -- Right-side control panel
 local panel = Instance.new("Frame")
-panel.Size = UDim2.new(0, 202, 0, 444)
-panel.Position = UDim2.new(1, -218, 0, 16)
+panel.Size = UDim2.new(0, 206, 0, 502)
+panel.Position = UDim2.new(1, -222, 0, 16)
 panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
 panel.BackgroundTransparency = 0.24
 panel.BorderSizePixel = 0
@@ -125,10 +125,10 @@ local function addBtn(text, bg, cb)
 	return btn
 end
 
--- Camera modes: "Walk", "PhotoAngle", "Drone"
+-- Camera modes: "Walk", "PhotoAngle", "Satellite", "Drone"
 local camMode = "Walk"
 local droneAngle = 0.2
-local photoBtn, droneBtn
+local photoBtn, satBtn, droneBtn
 
 local function setCamMode(mode)
 	camMode = mode
@@ -138,8 +138,12 @@ local function setCamMode(mode)
 		cam.CameraType = Enum.CameraType.Custom
 	elseif mode == "PhotoAngle" then
 		cam.CameraType = Enum.CameraType.Scriptable
-		cam.FieldOfView = 70
-		cam.CFrame = CFrame.lookAt(Vector3.new(10, 86, 178), Vector3.new(-22, 28, -75))
+		cam.FieldOfView = 72
+		cam.CFrame = CFrame.lookAt(Vector3.new(96, 82, -44), Vector3.new(-42, 26, 152))
+	elseif mode == "Satellite" then
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.FieldOfView = 55
+		cam.CFrame = CFrame.lookAt(Vector3.new(20, 560, 22), Vector3.new(20, 0, 20))
 	elseif mode == "Drone" then
 		cam.CameraType = Enum.CameraType.Scriptable
 		cam.FieldOfView = 68
@@ -147,14 +151,20 @@ local function setCamMode(mode)
 	if photoBtn then
 		photoBtn.BackgroundColor3 = (mode == "PhotoAngle") and Color3.fromRGB(0, 96, 192) or Color3.fromRGB(40, 56, 82)
 	end
+	if satBtn then
+		satBtn.BackgroundColor3 = (mode == "Satellite") and Color3.fromRGB(0, 96, 192) or Color3.fromRGB(40, 56, 82)
+	end
 	if droneBtn then
 		droneBtn.BackgroundColor3 = (mode == "Drone") and Color3.fromRGB(0, 96, 192) or Color3.fromRGB(40, 56, 82)
 	end
 end
 
 addHeader("CAMERA VIEWS")
-photoBtn = addBtn("Historic Photo Angle", Color3.fromRGB(40, 56, 82), function()
+photoBtn = addBtn("Trade Unions Photo Angle", Color3.fromRGB(40, 56, 82), function()
 	setCamMode(camMode == "PhotoAngle" and "Walk" or "PhotoAngle")
+end)
+satBtn = addBtn("Satellite Overhead Map", Color3.fromRGB(40, 56, 82), function()
+	setCamMode(camMode == "Satellite" and "Walk" or "Satellite")
 end)
 droneBtn = addBtn("Aerial Drone Orbit", Color3.fromRGB(40, 56, 82), function()
 	setCamMode(camMode == "Drone" and "Walk" or "Drone")
@@ -162,12 +172,13 @@ end)
 
 addHeader("WALK LANDMARKS")
 for _, lm in ipairs({
-	{ "Main Plaza & Yolka", "Plaza" },
+	{ "Khreshchatyk & Stage", "Plaza" },
 	{ "Independence Spire", "Spire" },
 	{ "Hotel Ukraine Hill", "Hotel" },
 	{ "Kyiv Conservatory", "Conservatory" },
-	{ "Curved Post Office", "PostOffice" },
-	{ "Civic Stage", "Stage" },
+	{ "Trade Unions & Clock", "TradeUnions" },
+	{ "Main Post Office", "PostOffice" },
+	{ "North Plaza & Dome", "NorthDome" },
 	{ "Bus Station & Metro", "BusStation" },
 }) do
 	addBtn(lm[1], Color3.fromRGB(30, 38, 52), function()
@@ -247,10 +258,10 @@ RunService.RenderStepped:Connect(function(dt)
 	if camMode ~= "Drone" then return end
 	local cam = workspace.CurrentCamera
 	if not cam then return end
-	droneAngle += dt * 0.13
-	local r = 210
+	droneAngle += dt * 0.11
+	local r = 270
 	cam.CFrame = CFrame.lookAt(
-		Vector3.new(math.cos(droneAngle) * r - 10, 112 + math.sin(droneAngle * 0.6) * 16, math.sin(droneAngle) * r + 10),
-		Vector3.new(-24, 24, -22)
+		Vector3.new(math.cos(droneAngle) * r + 10, 145 + math.sin(droneAngle * 0.6) * 20, math.sin(droneAngle) * r + 40),
+		Vector3.new(10, 26, 60)
 	)
 end)

@@ -208,13 +208,14 @@ end)
 -- TELEPORT LANDMARKS
 ------------------------------------------------------------------------
 local LANDMARK_SPAWNS = {
-	Plaza = CFrame.new(-8, 5, 48) * CFrame.Angles(0, 0, 0),
-	Spire = CFrame.new(-74, 5, 16) * CFrame.Angles(0, 0.5, 0),
-	Hotel = CFrame.new(-138, 33, -44) * CFrame.Angles(0, -2.5, 0),
-	Conservatory = CFrame.new(-46, 5, -36) * CFrame.Angles(0, 0, 0),
-	PostOffice = CFrame.new(78, 5, 18) * CFrame.Angles(0, -1.4, 0),
-	Stage = CFrame.new(38, 5, 68) * CFrame.Angles(0, -1.2, 0),
-	BusStation = CFrame.new(-92, 5, 108) * CFrame.Angles(0, 1.4, 0),
+	Plaza = CFrame.new(0, 5, 42) * CFrame.Angles(0, math.pi, 0),
+	Spire = CFrame.new(8, 5, 118) * CFrame.Angles(0, math.pi, 0),
+	Hotel = CFrame.new(22, 41, 294) * CFrame.Angles(0, 0, 0),
+	Conservatory = CFrame.new(-48, 5, 134) * CFrame.Angles(0, math.pi / 2, 0),
+	TradeUnions = CFrame.new(78, 5, -52) * CFrame.Angles(0, -math.pi / 4, 0),
+	PostOffice = CFrame.new(-88, 5, -26) * CFrame.Angles(0, 0, 0),
+	NorthDome = CFrame.new(4, 5, -186) * CFrame.Angles(0, 0, 0),
+	BusStation = CFrame.new(168, 5, 34) * CFrame.Angles(0, -math.pi / 2, 0),
 }
 
 TeleportEvent.OnServerEvent:Connect(function(player, key)
@@ -273,24 +274,28 @@ for _, desc in ipairs(workspace:GetDescendants()) do
 		elseif n == "HotelUkraineSignRight" then
 			attachSign(desc, Enum.NormalId.Back, "HOTEL", Color3.fromRGB(52, 62, 74), Color3.fromRGB(230, 224, 212), 0.2, Enum.Font.GothamBold)
 		elseif n == "ConservatorySign" then
-			attachSign(desc, Enum.NormalId.Back, "НАЦІОНАЛЬНА МУЗИЧНА АКАДЕМІЯ УКРАЇНИ", Color3.fromRGB(48, 52, 58), Color3.fromRGB(236, 232, 222), 0.05, Enum.Font.Antique)
+			attachSign(desc, Enum.NormalId.Front, "НАЦІОНАЛЬНА МУЗИЧНА АКАДЕМІЯ УКРАЇНИ", Color3.fromRGB(48, 52, 58), Color3.fromRGB(236, 232, 222), 0.05, Enum.Font.Antique)
 		elseif n == "PostOfficeSign" then
-			attachSign(desc, Enum.NormalId.Left, "ГОЛОВПОШТАМТ", Color3.fromRGB(42, 46, 54), Color3.fromRGB(228, 222, 206), 0.1, Enum.Font.Antique)
+			attachSign(desc, Enum.NormalId.Back, "ГОЛОВПОШТАМТ", Color3.fromRGB(42, 46, 54), Color3.fromRGB(228, 222, 206), 0.1, Enum.Font.Antique)
+		elseif n == "TradeUnionsClockFace" then
+			for _, f in ipairs({Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right}) do
+				attachSign(desc, f, "13:35\n-2°C  КИЇВ", Color3.fromRGB(16, 20, 28), Color3.fromRGB(246, 208, 66), 0.0, Enum.Font.Code)
+			end
 		elseif n == "StageBannerMain" then
-			attachSign(desc, Enum.NormalId.Left, "МАЙДАН НЕЗАЛЕЖНОСТІ  •  КИЇВ\nУКРАЇНА — ЦЕ ЄВРОПА", Color3.fromRGB(12, 66, 138), Color3.fromRGB(240, 208, 42), 0.0, Enum.Font.GothamBlack)
+			attachSign(desc, Enum.NormalId.Right, "МАЙДАН НЕЗАЛЕЖНОСТІ  •  КИЇВ\nУКРАЇНА — ЦЕ ЄВРОПА", Color3.fromRGB(12, 66, 138), Color3.fromRGB(240, 208, 42), 0.0, Enum.Font.GothamBlack)
 		elseif n == "YolkaBanner" then
 			for _, f in ipairs({Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right}) do
 				attachSign(desc, f, "УКРАЇНА\nЦЕ ЄВРОПА\nКИЇВ • МАЙДАН", Color3.fromRGB(16, 78, 162), Color3.fromRGB(242, 210, 44), 0.0, Enum.Font.GothamBlack)
 			end
 		elseif n == "BusStationSign" then
-			attachSign(desc, Enum.NormalId.Right, "АВТОБУСНА ЗУПИНКА  •  МАЙДАН", Color3.fromRGB(16, 72, 146), Color3.fromRGB(242, 245, 248), 0.0, Enum.Font.GothamBold)
-			attachSign(desc, Enum.NormalId.Left, "АВТОБУСНА ЗУПИНКА  •  МАЙДАН", Color3.fromRGB(16, 72, 146), Color3.fromRGB(242, 245, 248), 0.0, Enum.Font.GothamBold)
+			attachSign(desc, Enum.NormalId.Front, "АВТОБУСНА ЗУПИНКА  •  МАЙДАН", Color3.fromRGB(16, 72, 146), Color3.fromRGB(242, 245, 248), 0.0, Enum.Font.GothamBold)
+			attachSign(desc, Enum.NormalId.Back, "АВТОБУСНА ЗУПИНКА  •  МАЙДАН", Color3.fromRGB(16, 72, 146), Color3.fromRGB(242, 245, 248), 0.0, Enum.Font.GothamBold)
 		elseif n == "BusTimetableBoard" then
-			attachSign(desc, Enum.NormalId.Right, "КИЇВПАСТРАНС\n№ 24  Музей — Майдан — Вокзал\n№ 62  Ботанічний сад — Поділ\n№ 114 Вокзал — Троєщина", Color3.fromRGB(232, 234, 238), Color3.fromRGB(24, 32, 46), 0.0, Enum.Font.GothamSemibold)
+			attachSign(desc, Enum.NormalId.Front, "КИЇВПАСТРАНС\n№ 24  Музей — Майдан — Вокзал\n№ 62  Ботанічний сад — Поділ\n№ 114 Вокзал — Троєщина", Color3.fromRGB(232, 234, 238), Color3.fromRGB(24, 32, 46), 0.0, Enum.Font.GothamSemibold)
 		elseif n == "BusDestFront" then
-			attachSign(desc, Enum.NormalId.Front, "24  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(18, 20, 24), Color3.fromRGB(245, 192, 38), 0.0, Enum.Font.Code)
+			attachSign(desc, Enum.NormalId.Right, "24  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(18, 20, 24), Color3.fromRGB(245, 192, 38), 0.0, Enum.Font.Code)
 		elseif n == "MetroSignBoard" then
-			attachSign(desc, Enum.NormalId.Right, "М  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(22, 92, 56), Color3.fromRGB(245, 248, 245), 0.0, Enum.Font.GothamBlack)
+			attachSign(desc, Enum.NormalId.Front, "М  МАЙДАН НЕЗАЛЕЖНОСТІ", Color3.fromRGB(22, 92, 56), Color3.fromRGB(245, 248, 245), 0.0, Enum.Font.GothamBlack)
 		end
 	end
 end
@@ -330,26 +335,16 @@ local function spawnDenseCrowdSea()
 		Color3.fromRGB(192, 186, 176),
 	}
 
-	-- Exclusion zones so crowd fills the square organically without clipping inside structures
+	-- Exclusion zones matching v3 satellite-scale layout
 	local function isBlocked(x, z)
-		-- Spawn walkway pocket
-		if (x + 8)^2 + (z - 48)^2 < 64 then return true end
-		-- Independence Spire base
-		if (x + 92)^2 + (z + 8)^2 < 460 then return true end
-		-- Yolka tree center
-		if (x + 10)^2 + (z + 28)^2 < 210 then return true end
-		-- Civic Stage right foreground
-		if x > 50 and x < 102 and z > 52 and z < 105 then return true end
-		-- Sloped Globus glass wall & Hotel hill
-		if x < -102 and z < 24 then return true end
-		-- Conservatory footprint
-		if x > -84 and x < -8 and z < -54 then return true end
-		-- Curved Post Office & right arcade
-		if x > 92 then return true end
-		-- Bus station bay on far left foreground
-		if x < -95 and z > 66 then return true end
-		-- Left foreground tent cluster
-		if x > -98 and x < -54 and z > 52 and z < 118 then return true end
+		if (x - 8)^2 + (z - 158)^2 < 420 then return true end
+		if (x + 32)^2 + (z - 114)^2 < 200 then return true end
+		if x > -74 and x < -38 and z > -10 and z < 42 then return true end
+		if x < -62 and z > 128 then return true end
+		if (x - 8)^2 + (z - 158)^2 > 54^2 and z > 195 then return true end
+		if x > -10 and x < 18 and z > -182 and z < -94 then return true end
+		if (x - 4)^2 + (z + 226)^2 < 800 then return true end
+		if x^2 + (z - 42)^2 < 64 then return true end
 		return false
 	end
 
@@ -357,10 +352,10 @@ local function spawnDenseCrowdSea()
 
 	-- Zones: (count, xMin, xMax, zMin, zMax, flagChance)
 	local zones = {
-		{ 620, -90, 88, -48, 56, 0.14 },   -- Core Maidan square sea of people
-		{ 380, -88, 52, 54, 128, 0.16 },   -- Foreground plaza packing toward Trade Unions
-		{ 280, -4, 88, -145, -48, 0.10 },  -- Crowd pouring down Khreshchatyk toward Post Office/background
-		{ 120, -96, -42, 16, 62, 0.15 },   -- Around Spire & left plaza
+		{ 620, -68, 72, 34, 198, 0.14 },    -- South Star Plaza around Spire & Yolka
+		{ 420, -155, 120, -32, 34, 0.15 },  -- Khreshchatyk Boulevard sea of people
+		{ 260, -54, 52, -196, -34, 0.12 },  -- North Plaza around fountains & dome
+		{ 140, -240, -150, -24, 52, 0.10 }, -- Crowd stretching SW down Khreshchatyk
 	}
 
 	for _, zone in ipairs(zones) do
@@ -592,6 +587,6 @@ end)
 Players.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function(char)
 		task.wait(0.2)
-		char:PivotTo(CFrame.new(-8, 5, 48))
+		char:PivotTo(CFrame.new(0, 5, 42))
 	end)
 end)

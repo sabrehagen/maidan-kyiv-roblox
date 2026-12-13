@@ -1,22 +1,16 @@
 #!/usr/bin/env python3
 """
-build_maidan.py (v2 — Photo-Accurate Overcast Kyiv Edition)
-Generates maidan-kyiv.rbxlx matching the real-world architectural composition,
-muted weathered stone palette, overcast winter sky, and dense crowd scale of
-Maidan Nezalezhnosti (Independence Square), Kyiv, Ukraine (Winter 2013-2014).
+build_maidan.py (v3 — True 1:1 Satellite-Scale Maidan Nezalezhnosti, Kyiv)
 
-Coordinate system aligned directly to the iconic Trade Unions Overlook photo:
-  Camera: (X=+10, Y=86, Z=+178) looking toward (X=-22, Y=28, Z=-75)
-  - Top-Left:     Hotel Ukraine (Готель «Україна») on Instytutska Hill
-  - Left-Mid:     Massive Sloped Glass Roof & Dome of Globus Mall
-  - Left-Center:  Independence Monument / Spire (Монумент Незалежності)
-  - Center-Left:  Kyiv Conservatory (white arches + Corinthian colonnade + hipped roof)
-  - Dead Center:  Iconic Conical Christmas Tree Frame ("Yolka" / «Йолка»)
-  - Center-Right: Khreshchatyk Boulevard + Stalinist Corner Spire Building + Kyiv Skyline
-  - Right Edge:   Grand Curved Stalinist Arcade & Main Post Office (Головпоштамт)
-  - Bottom-Right: Industrial Black-Truss Civic Stage + Support Truck + Small Glass Dome
-  - Bottom-Left:  Kyivpastrans Bus Station, Metro "M" Entrance, Kyiv City Bus + Tent Clusters
-  - Square Floor: Baked crowd of ~650 figures + ~1,400 runtime crowd sea (~2,000 total!) + 300+ flags
+Scale: 1 meter = 2.0 Roblox studs (human height ~5.2 studs).
+Map axes match the Google Earth / Maps satellite overhead image directly:
+  -X = SW down Khreshchatyk Boulevard
+  +X = NE toward European Square
+  -Z = NW (Top of satellite: North Plaza, Round Globus Dome, Trade Unions, Main Post Office)
+  +Z = SE (Bottom of satellite: South Star Plaza, Independence Spire, Curved Globus, Conservatory, Hotel Ukraine Hill)
+
+Verified Roblox Enum.PartType:
+  SHAPE_BALL = 0, SHAPE_BLOCK = 1, SHAPE_CYLINDER = 2
 """
 
 from __future__ import annotations
@@ -28,7 +22,7 @@ from typing import List, Optional, Tuple
 from xml.sax.saxutils import escape
 
 # ---------------------------------------------------------------------------
-# Verified Roblox Enum.Material Integer Tokens
+# Verified Roblox Enums
 # ---------------------------------------------------------------------------
 MAT = {
     "Plastic": 256,
@@ -55,17 +49,13 @@ MAT = {
     "Glass": 1568,
 }
 
-# Verified against Roblox Enum.PartType: Ball=0, Block=1, Cylinder=2
 SHAPE_BALL = 0
 SHAPE_BLOCK = 1
 SHAPE_CYLINDER = 2
 
 
 def pack_color3uint8(r: int, g: int, b: int) -> int:
-    r = max(0, min(255, int(r)))
-    g = max(0, min(255, int(g)))
-    b = max(0, min(255, int(b)))
-    return (0xFF << 24) | (r << 16) | (g << 8) | b
+    return (0xFF << 24) | (max(0, min(255, int(r))) << 16) | (max(0, min(255, int(g))) << 8) | max(0, min(255, int(b)))
 
 
 def rot_xyz(rx: float = 0.0, ry: float = 0.0, rz: float = 0.0) -> Tuple[float, ...]:
@@ -89,7 +79,10 @@ def look_at_rot(pos: Tuple[float, float, float], target: Tuple[float, float, flo
     zx, zy, zz = -fx / flen, -fy / flen, -fz / flen
     rx, ry, rz = zz, 0.0, -zx
     rlen = math.sqrt(rx * rx + rz * rz)
-    rx, ry, rz = rx / rlen, 0.0, rz / rlen
+    if rlen < 1e-6:
+        rx, ry, rz = 1.0, 0.0, 0.0
+    else:
+        rx, ry, rz = rx / rlen, 0.0, rz / rlen
     ux = zy * rz - zz * ry
     uy = zz * rx - zx * rz
     uz = zx * ry - zy * rx
@@ -108,16 +101,10 @@ def cframe_xml(x: float, y: float, z: float, rot: Tuple[float, ...] = (1, 0, 0, 
 
 
 def color3_xml(prop_name: str, r: int, g: int, b: int) -> str:
-    return (
-        f'<Color3 name="{prop_name}">'
-        f"<R>{r / 255.0:.5f}</R><G>{g / 255.0:.5f}</G><B>{b / 255.0:.5f}</B>"
-        f"</Color3>"
-    )
+    return f'<Color3 name="{prop_name}"><R>{r/255.0:.5f}</R><G>{g/255.0:.5f}</G><B>{b/255.0:.5f}</B></Color3>'
 
 
-def transform_local(
-    origin: Tuple[float, float, float], yaw: float, lx: float, ly: float, lz: float
-) -> Tuple[float, float, float]:
+def transform_local(origin: Tuple[float, float, float], yaw: float, lx: float, ly: float, lz: float) -> Tuple[float, float, float]:
     c, s = math.cos(yaw), math.sin(yaw)
     return (origin[0] + lx * c + lz * s, origin[1] + ly, origin[2] - lx * s + lz * c)
 
@@ -133,8 +120,7 @@ class RbxBuilder:
         return f"RBX{self._ref:06d}"
 
     def item(self, cls: str, props: List[str], children: Optional[List[str]] = None) -> str:
-        ref = self.next_ref()
-        return f'<Item class="{cls}" referent="{ref}"><Properties>{"".join(props)}</Properties>{"".join(children or [])}</Item>'
+        return f'<Item class="{cls}" referent="{self.next_ref()}"><Properties>{"".join(props)}</Properties>{"".join(children or [])}</Item>'
 
     def folder(self, name: str, children: List[str]) -> str:
         return self.item("Folder", [f'<string name="Name">{escape(name)}</string>'], children)
@@ -142,7 +128,7 @@ class RbxBuilder:
     def model(self, name: str, children: List[str]) -> str:
         return self.item("Model", [f'<string name="Name">{escape(name)}</string>'], children)
 
-    def point_light(self, color: Tuple[int, int, int], brightness: float = 1.6, light_range: float = 42.0, enabled: bool = False) -> str:
+    def point_light(self, color: Tuple[int, int, int], brightness: float = 1.8, light_range: float = 48.0, enabled: bool = False) -> str:
         self.light_count += 1
         return self.item(
             "PointLight",
@@ -156,7 +142,7 @@ class RbxBuilder:
             ],
         )
 
-    def spot_light(self, color: Tuple[int, int, int], brightness: float = 3.0, light_range: float = 90.0, angle: float = 60.0, face: int = 1, enabled: bool = False) -> str:
+    def spot_light(self, color: Tuple[int, int, int], brightness: float = 3.5, light_range: float = 110.0, angle: float = 60.0, face: int = 1, enabled: bool = False) -> str:
         self.light_count += 1
         return self.item(
             "SpotLight",
@@ -216,15 +202,9 @@ class RbxBuilder:
         color: Tuple[int, int, int],
         material: str = "Slate",
         rot: Optional[Tuple[float, ...]] = None,
-        transparency: float = 0.0,
-        reflectance: float = 0.0,
         can_collide: bool = True,
     ) -> str:
-        return self.part(
-            name=name, pos=pos, size=size, color=color, material=material,
-            rot=rot, transparency=transparency, reflectance=reflectance,
-            can_collide=can_collide, cls="WedgePart",
-        )
+        return self.part(name, pos, size, color, material, rot=rot, can_collide=can_collide, cls="WedgePart")
 
     def cyl_y(
         self,
@@ -241,13 +221,13 @@ class RbxBuilder:
     ) -> str:
         d = radius * 2.0
         return self.part(
-            name=name, pos=pos, size=(height, d, d), color=color, material=material,
+            name, pos, (height, d, d), color, material,
             rot=rot_xyz(0.0, 0.0, math.pi / 2.0), shape=SHAPE_CYLINDER,
             transparency=transparency, reflectance=reflectance,
             can_collide=can_collide, cast_shadow=cast_shadow,
         )
 
-    def cyl_x(
+    def cyl_z(
         self,
         name: str,
         pos: Tuple[float, float, float],
@@ -258,8 +238,8 @@ class RbxBuilder:
     ) -> str:
         d = radius * 2.0
         return self.part(
-            name=name, pos=pos, size=(length, d, d), color=color, material=material,
-            shape=SHAPE_CYLINDER,
+            name, pos, (length, d, d), color, material,
+            rot=rot_xyz(0.0, math.pi / 2.0, 0.0), shape=SHAPE_CYLINDER,
         )
 
     def script(self, cls: str, name: str, source: str) -> str:
@@ -275,268 +255,184 @@ class RbxBuilder:
 
 
 # ---------------------------------------------------------------------------
-# Realistic Overcast Kyiv Architectural Palette (matched to photo + erika specs)
+# Realistic Overcast Kyiv Palette
 # ---------------------------------------------------------------------------
-C_PAVING_DARK = (72, 74, 78)
-C_PAVING_MID = (92, 95, 100)
-C_ASPHALT = (56, 58, 64)
-C_SNOW_DAMP = (208, 212, 218)
+C_ASPHALT = (58, 60, 66)
+C_PLAZA_STONE = (132, 134, 138)
+C_PLAZA_LIGHT = (168, 168, 166)
+C_PLAZA_DARK = (92, 95, 100)
+C_SNOW = (212, 216, 222)
+C_LAWN_WINTER = (78, 88, 72)
 
-# Hotel Ukraine (warm weathered taupe-tan Stalinist stone from photo)
-C_HOTEL_STONE = (156, 146, 134)
-C_HOTEL_PIER = (176, 166, 152)
-C_HOTEL_DARK = (112, 104, 96)
-C_HOTEL_CORNICE = (194, 186, 174)
+C_HOTEL_STONE = (158, 148, 134)
+C_HOTEL_PIER = (178, 168, 154)
+C_HOTEL_DARK = (114, 106, 98)
+C_HOTEL_CORNICE = (196, 188, 176)
 
-# Globus Glass Wall (cool silver-white frosted/reflective glass & aluminum ribs)
-C_GLOBUS_GLASS = (188, 198, 204)
-C_GLOBUS_RIB = (118, 126, 134)
+C_GLOBUS_GLASS = (176, 190, 198)
+C_GLOBUS_RIB = (112, 120, 128)
+C_WATER_ICE = (114, 132, 146)
 
-# Independence Monument (bright weathered white marble, dark arched recesses, dark bronze + gold Berehynia)
-C_MARBLE = (224, 224, 220)
+C_MARBLE = (226, 226, 222)
 C_MARBLE_SHADE = (192, 192, 188)
-C_MONUMENT_DOME = (128, 130, 136)
-C_ARCH_RECESS = (44, 48, 54)
+C_ARCH_DARK = (44, 48, 54)
 C_BRONZE = (54, 48, 38)
-C_GOLD = (212, 174, 62)
+C_GOLD = (214, 176, 62)
 
-# Kyiv Conservatory (crisp bright ivory-white neoclassical)
-C_CONS_WHITE = (228, 226, 220)
-C_CONS_TRIM = (206, 204, 198)
-C_CONS_ROOF = (200, 202, 206)
+C_CONS_WHITE = (232, 230, 224)
+C_CONS_ROOF = (196, 200, 204)
 
-# Curved Main Post Office & Khreshchatyk Stalinist Facade (warm weathered gray-taupe stone)
-C_POST_STONE = (148, 140, 130)
-C_POST_TRIM = (174, 166, 156)
-C_POST_DARK = (106, 100, 92)
-C_SLATE_ROOF = (86, 92, 98)
+C_TRADE_WHITE = (214, 216, 220)
+C_TRADE_RIB = (188, 192, 198)
 
-# Background Khreshchatyk & Spire Building
-C_KYIV_OCHRE = (176, 162, 140)
-C_KYIV_CREAM = (196, 190, 178)
-C_KYIV_MIST = (164, 170, 178)
+C_POST_STONE = (154, 144, 132)
+C_POST_TRIM = (178, 170, 158)
+C_SLATE_ROOF = (94, 98, 106)
+C_TERRACOTTA_ROOF = (138, 92, 78)
+
+C_KYIV_OCHRE = (178, 164, 142)
+C_KYIV_CREAM = (198, 192, 180)
 C_WINDOW_DAY = (46, 52, 60)
 
-# Tents (from erika:8100 palette!)
 C_TENT_OLIVE = (88, 96, 66)
 C_TENT_KHAKI = (178, 166, 136)
 C_TENT_WHITE = (224, 220, 212)
 C_TENT_GREEN = (54, 68, 46)
 
-# Stage & Transit
 C_STAGE_BLACK = (34, 36, 40)
-C_STAGE_TRUSS = (146, 150, 156)
+C_STAGE_TRUSS = (148, 152, 158)
 C_UA_BLUE = (12, 84, 174)
 C_UA_YELLOW = (238, 204, 28)
 C_EU_BLUE = (14, 48, 138)
-C_BUS_YELLOW = (226, 182, 34)
+C_BUS_YELLOW = (232, 186, 30)
 C_BUS_BLUE = (24, 72, 142)
 
 
 # ---------------------------------------------------------------------------
-# 1. Ground, Plaza, Hillside & Khreshchatyk Avenue
+# 1. Exact Satellite Street Grid: Khreshchatyk + Cross Street + North/South Plazas
 # ---------------------------------------------------------------------------
-def build_ground_and_hill(b: RbxBuilder) -> str:
+def build_roads_and_plazas(b: RbxBuilder) -> str:
     items: List[str] = []
 
-    # Vast overcast Kyiv ground base
-    items.append(b.part("KyivBaseGround", (0, -3.0, -40), (1400, 4, 1400), C_PAVING_DARK, "Concrete"))
+    # Wide city base ground
+    items.append(b.part("KyivCityGround", (0, -3.5, 40), (1600, 5, 1600), C_PLAZA_DARK, "Concrete"))
 
-    # Maidan Nezalezhnosti wet winter granite/cobblestone plaza
-    items.append(b.part("MaidanPlaza", (-12, -0.5, 22), (260, 1, 260), C_PAVING_MID, "Cobblestone"))
-    # Khreshchatyk Boulevard sweeping from foreground (+Z) straight into background (-Z)
-    items.append(b.part("KhreshchatykBoulevard", (28, -0.45, -90), (88, 1, 460), C_ASPHALT, "Asphalt"))
-    # Sidewalk aprons along Conservatory & Post Office
-    items.append(b.part("SidewalkRight", (96, -0.35, -10), (46, 1, 320), C_PAVING_MID, "Pavement"))
-    items.append(b.part("SidewalkLeft", (-112, -0.35, 35), (56, 1, 240), C_PAVING_MID, "Pavement"))
+    # --- Khreshchatyk Boulevard (8 lanes, 64 studs wide, Z=0 straight on E side, gentle SW curve on W side!) ---
+    # East & central straight section (X = -80 .. +460, Z = 0)
+    items.append(b.part("KhreshchatykEastMain", (190, -0.5, 0), (540, 1, 62), C_ASPHALT, "Asphalt"))
+    # Gently curving SW section (X = -80 .. -460, curving smoothly toward +Z just like satellite!)
+    for ci in range(6):
+        t = (ci + 0.5) / 6.0
+        cx = -80.0 - t * 360.0
+        cz = 48.0 * (t ** 1.65)
+        slope = 48.0 * 1.65 * (t ** 0.65) / 360.0
+        yaw = +math.atan(slope)
+        items.append(b.part(f"KhreshchatykCurve_{ci}", (cx, -0.5, cz), (70, 1, 62), C_ASPHALT, "Asphalt", rot=rot_xyz(0, yaw, 0)))
 
-    # Light winter snow patches on rooftops/terraces/margins (matches overcast wet Kyiv ground)
-    for sx, sz, sw, sd in [(-125, -45, 44, 52), (-148, 20, 34, 38), (112, -95, 26, 45)]:
-        items.append(b.part("SnowMargin", (sx, 0.1, sz), (sw, 0.25, sd), C_SNOW_DAMP, "Snow", can_collide=False))
+    # Road markings (double center line + lane dashes + crosswalks at main Maidan intersection!)
+    items.append(b.part("KhreshCenterLine", (190, 0.04, 0), (520, 0.08, 0.8), (210, 212, 214), "SmoothPlastic", can_collide=False))
+    for lx in range(-60, 420, 24):
+        for lz in (-18, -9, 9, 18):
+            items.append(b.part("LaneDash", (lx, 0.04, lz), (10, 0.08, 0.35), (186, 190, 194), "SmoothPlastic", can_collide=False))
+    # Crosswalks around the X=+72 intersection
+    for wz in range(-26, 28, 5):
+        items.append(b.part("CrosswalkW", (42, 0.05, wz), (10, 0.08, 2.2), (218, 220, 222), "SmoothPlastic", can_collide=False))
+        items.append(b.part("CrosswalkE", (102, 0.05, wz), (10, 0.08, 2.2), (218, 220, 222), "SmoothPlastic", can_collide=False))
 
-    # Instytutska Hillside rising on the LEFT-REAR behind Globus up to Hotel Ukraine (Y = 0 .. 28)
-    hill_origin = (-196.0, 0.0, -82.0)
-    hill_yaw = 0.24
-    hill_rot = rot_xyz(0.0, hill_yaw, 0.0)
-    items.append(b.part("InstytutskaHillPlateau", transform_local(hill_origin, hill_yaw, 0, 14.0, -24), (210, 28, 110), (92, 90, 86), "Concrete", rot=hill_rot))
-    items.append(b.part("HillRetainingWall", transform_local(hill_origin, hill_yaw, 0, 14.0, 30.0), (208, 28, 3.0), C_HOTEL_DARK, "Granite", rot=hill_rot))
-    items.append(b.part("HillTerraceCap", transform_local(hill_origin, hill_yaw, 0, 28.4, 30.0), (210, 1.0, 4.0), C_PAVING_MID, "Granite", rot=hill_rot))
-    # Left-side European Square / October Palace hill slope sealing the left horizon!
-    items.append(b.part("LeftParkHill", (-195, 11.0, 38), (110, 22, 130), (88, 86, 82), "Concrete"))
-    items.append(b.part("OctoberPalaceBg", (-205, 38.0, 36), (62, 34, 78), C_KYIV_CREAM, "Limestone"))
-    items.append(b.part("OctoberPalaceRoof", (-205, 56.5, 36), (65, 3.5, 81), C_SLATE_ROOF, "Slate"))
-    items.append(b.part("LeftFlankBldg", (-188, 24.0, 118), (64, 48, 66), C_POST_STONE, "Sandstone"))
-    items.append(b.part("LeftFlankRoof", (-188, 49.5, 118), (67, 3.2, 69), C_SLATE_ROOF, "Slate"))
-    # Climbable hillside staircase leading up to Hotel Ukraine terrace
-    for st in range(28):
-        p = transform_local((-152.0, 0.0, -40.0), hill_yaw, 0, (st + 1) * 0.5, 28.0 - st * 1.15)
-        items.append(b.part(f"HotelStair_{st}", p, (12.0, st + 1.0, 1.4), C_PAVING_MID, "Granite", rot=hill_rot))
+    # --- Perpendicular Vertical Cross-Street (Mykhailivska North -> Alley of Heroes / Instytutska South) ---
+    # North branch at X = +72 (between North Plaza and Trade Unions Building)
+    items.append(b.part("MykhailivskaNorth", (72, -0.48, -165), (36, 1, 280), C_ASPHALT, "Asphalt"))
+    # South branch angling slightly east-southeast (X = +72 at Z=0 -> X = +126 at Z=+310, matching satellite!)
+    items.append(b.part("InstytutskaSouth", (96, -0.48, 168), (34, 1, 300), C_ASPHALT, "Asphalt", rot=rot_xyz(0, -0.17, 0)))
 
-    # Bare winter trees along the hillside & Khreshchatyk edge (matching dark winter tree crowns in photo)
-    for ti, (tx, ty, tz, rad) in enumerate([
-        (-136, 20, -68, 9.0), (-120, 16, -78, 8.0), (-154, 28, -42, 8.0),
-        (-152, 22, 18, 9.5), (-148, 22, 46, 9.0),
-        (-28, 0, -96, 6.0), (14, 0, -108, 6.5), (56, 0, -118, 6.0),
-    ]):
-        items.append(b.cyl_y(f"WinterTreeTrunk_{ti}", (tx, ty + 4.5, tz), 0.7, 9.0, (58, 52, 46), "Wood"))
-        items.append(b.part(f"WinterTreeCrown_{ti}", (tx, ty + 11.5, tz), (rad * 1.8, rad * 1.8, rad * 1.8), (68, 64, 58), "Slate", shape=SHAPE_BALL, transparency=0.12))
+    # --- NORTH PLAZA (Top center of satellite: X = -62 .. +54, Z = -268 .. -31) ---
+    items.append(b.part("NorthPlazaPaving", (-4, -0.35, -142), (116, 1, 224), C_PLAZA_STONE, "Pavement"))
+    # Curved semicircular north apse crowning the North Plaza
+    items.append(b.cyl_y("NorthPlazaApse", (0, -0.34, -226), 54.0, 1.0, C_PLAZA_LIGHT, "Pavement"))
+    # Iconic long central skylight / fountain strip (clearly visible down center of North Plaza!)
+    items.append(b.part("NorthCentralSkylightRim", (4, 0.6, -138), (16, 1.4, 78), C_PLAZA_DARK, "Granite"))
+    items.append(b.part("NorthCentralSkylightGlass", (4, 1.4, -138), (12, 0.8, 74), C_GLOBUS_GLASS, "Glass", transparency=0.2, reflectance=0.35))
+    # 6 matching round fountains/planters flanking the central strip (3 left, 3 right — exact satellite feature!)
+    for fz in (-164, -138, -112):
+        for fx in (-16, 24):
+            items.append(b.cyl_y("NorthSideFountainRim", (fx, 0.55, fz), 8.2, 1.2, C_PLAZA_LIGHT, "Granite"))
+            items.append(b.cyl_y("NorthSideFountainInner", (fx, 0.85, fz), 6.6, 0.8, C_WATER_ICE, "Ice"))
+    # Iconic LARGE ROUND NORTH GLOBUS DOME at (X = +4, Z = -226, radius = 24!)
+    items.append(b.cyl_y("NorthGlobusBase", (4, 1.0, -226), 25.0, 2.0, C_PLAZA_DARK, "Granite"))
+    for ri, (rr, ry, rh) in enumerate([(23.5, 3.0, 2.8), (19.5, 5.6, 2.6), (14.0, 8.0, 2.2), (7.5, 9.8, 1.6)]):
+        items.append(b.cyl_y(f"NorthGlobusDome_{ri}", (4, ry, -226), rr, rh, C_GLOBUS_GLASS, "Glass", transparency=0.22, reflectance=0.45))
+        items.append(b.cyl_y(f"NorthGlobusRib_{ri}", (4, ry + rh / 2.0, -226), rr + 0.25, 0.35, C_GLOBUS_RIB, "Metal"))
 
-    return b.folder("GroundAndHillside", items)
+    # --- SOUTH MONUMENTAL PLAZA (Bottom center of satellite: X = -92 .. +82, Z = +31 .. +235) ---
+    items.append(b.part("SouthPlazaBase", (-4, -0.35, 134), (178, 1, 206), C_PLAZA_STONE, "Cobblestone"))
+    # Iconic CIRCULAR STAR-MOSAIC PAVEMENT centered directly under the Independence Monument (X=+8, Z=+158)!
+    items.append(b.cyl_y("StarPlazaOuterRing", (8, -0.22, 158), 58.0, 1.0, C_PLAZA_DARK, "Granite"))
+    items.append(b.cyl_y("StarPlazaMidRing", (8, -0.18, 158), 53.0, 1.0, C_PLAZA_STONE, "Granite"))
+    # 8-pointed light-granite star rays radiating around the Independence Monument (visible on satellite!)
+    for si in range(4):
+        ang = si * (math.pi / 4.0)
+        items.append(b.part(f"StarRay_{si}", (8, -0.12, 158), (104.0, 0.95, 10.5), C_PLAZA_LIGHT, "Granite", rot=rot_xyz(0, ang, 0), can_collide=False))
+    items.append(b.cyl_y("StarPlazaCenterDisc", (8, -0.08, 158), 22.0, 0.95, C_PLAZA_LIGHT, "Granite"))
 
+    # Small green/winter lawn park terrace in front of Conservatory (visible in satellite SW of intersection!)
+    items.append(b.part("ConservatoryLawn", (-92, -0.15, 78), (58, 1.0, 62), C_LAWN_WINTER, "Grass"))
+    items.append(b.cyl_y("ConservatoryFountain", (-50, 0.4, 84), 8.5, 1.1, C_PLAZA_DARK, "Granite"))
 
-# ---------------------------------------------------------------------------
-# 2. Hotel Ukraine (Готель «Україна») — Top-Left Monumental Stalinist Landmark
-# ---------------------------------------------------------------------------
-def build_hotel_ukraine(b: RbxBuilder, rng: random.Random) -> str:
-    items: List[str] = []
-    # Positioned slightly further left so the Independence Spire rises cleanly against the gray sky to its right!
-    origin = (-212.0, 28.0, -92.0)
-    yaw = 0.24  # Angled naturally facing Maidan square just like the photo
-    rot = rot_xyz(0.0, yaw, 0.0)
+    # --- TERRACED HILLSIDE RISING BEHIND SOUTH PLAZA TO HOTEL UKRAINE (Z = +235 .. +420, Y = 0 -> 36) ---
+    # Sloped hillside behind Globus & Floral Clock (bottom of satellite!)
+    items.append(b.part("InstytutskaHillEast", (225, 12.0, 265), (220, 24, 150), C_LAWN_WINTER, "Grass"))
+    items.append(b.part("HotelHillPlateau", (28, 18.0, 365), (360, 36, 170), (96, 94, 90), "Concrete"))
+    items.append(b.part("HotelHillFrontWall", (28, 18.0, 280), (320, 36, 4.0), C_HOTEL_DARK, "Granite"))
+    items.append(b.part("HotelHillEsplanade", (28, 36.2, 305), (260, 0.8, 52), C_PLAZA_LIGHT, "Granite"))
 
-    def loc(lx: float, ly: float, lz: float) -> Tuple[float, float, float]:
-        return transform_local(origin, yaw, lx, ly, lz)
+    # Iconic KYIV FLORAL CLOCK embedded in the hillside slope (visible white circle in bottom-right of satellite!)
+    fc_x, fc_z = 148.0, 224.0
+    items.append(b.cyl_y("FloralClockRim", (fc_x, 4.0, fc_z), 12.5, 2.0, C_PLAZA_LIGHT, "Marble"))
+    items.append(b.cyl_y("FloralClockDial", (fc_x, 4.8, fc_z), 10.5, 1.0, C_SNOW, "Snow"))
+    items.append(b.part("FloralClockHand1", (fc_x + 3.0, 5.5, fc_z), (7.5, 0.4, 0.9), C_BRONZE, "Metal"))
+    items.append(b.part("FloralClockHand2", (fc_x, 5.5, fc_z - 2.5), (0.8, 0.4, 6.0), C_BRONZE, "Metal"))
 
-    # Heavy granite base podium (Y = 0..16 local)
-    items.append(b.part("HotelPodium", loc(0, 8.0, 0), (146, 16, 40), C_HOTEL_DARK, "Granite", rot=rot))
-    # Main broad 13-story Central Slab (Y = 16..116 local -> total top Y=144)
-    items.append(b.part("HotelCenterSlab", loc(0, 66.0, 0), (84, 100, 36), C_HOTEL_STONE, "Limestone", rot=rot))
-    # Flanking symmetrical 10-story Wings stepping forward slightly
-    for side, wx in (("Left", -57.0), ("Right", 57.0)):
-        items.append(b.part(f"HotelWing{side}", loc(wx, 53.0, 4.0), (32, 76, 34), C_HOTEL_STONE, "Limestone", rot=rot))
-        # Wing cornice & dark mansard trim
-        items.append(b.part(f"WingCornice{side}", loc(wx, 92.0, 4.0), (34.5, 2.4, 36.5), C_HOTEL_CORNICE, "Concrete", rot=rot))
-        items.append(b.part(f"WingParapet{side}", loc(wx, 95.0, 4.0), (33.0, 3.6, 35.0), C_HOTEL_DARK, "Slate", rot=rot))
-        # Vertical piers & 4 columns of recessed dark windows per wing
-        for bi in range(5):
-            px = wx - 12.0 + bi * 6.0
-            items.append(b.part("WingPier", loc(px, 53.0, 21.6), (1.4, 76, 1.4), C_HOTEL_PIER, "Limestone", rot=rot))
-        for fl in range(9):
-            wy = 21.5 + fl * 7.6
-            for col in range(4):
-                wx_win = wx - 9.0 + col * 6.0
-                wname = "LitCapableWindow" if rng.random() < 0.42 else "HotelWindow"
-                items.append(b.part(wname, loc(wx_win, wy, 21.35), (3.5, 4.7, 0.6), C_WINDOW_DAY, "Glass", rot=rot, reflectance=0.22, can_collide=False))
+    # Iconic Pedestrian Footbridge crossing over Instytutska Street at bottom-right (X=+112, Z=+252)!
+    items.append(b.part("InstytutskaFootbridgeDeck", (112, 24.0, 252), (82, 2.2, 10.0), C_PLAZA_LIGHT, "Concrete", rot=rot_xyz(0, 0.14, 0)))
+    items.append(b.part("FootbridgeRailN", (112, 26.8, 247.3), (82, 3.2, 0.6), C_GLOBUS_RIB, "Metal", rot=rot_xyz(0, 0.14, 0)))
+    items.append(b.part("FootbridgeRailS", (112, 26.8, 256.7), (82, 3.2, 0.6), C_GLOBUS_RIB, "Metal", rot=rot_xyz(0, 0.14, 0)))
 
-    # Central Slab Continuous Vertical Piers (classic Hotel Ukraine vertical ribbing!)
-    for bi in range(11):
-        px = -35.0 + bi * 7.0
-        items.append(b.part("HotelVertPier", loc(px, 66.0, 18.8), (1.7, 100, 1.8), C_HOTEL_PIER, "Limestone", rot=rot))
+    # Climbable grand granite staircase from South Plaza up to Hotel Ukraine plateau
+    for st in range(36):
+        items.append(b.part(f"HotelClimbStep_{st}", (82, (st + 1) * 0.5, 214 + st * 1.9), (14, st + 1.0, 2.2), C_PLAZA_LIGHT, "Granite"))
 
-    # Horizontal cornice ledges across central facade
-    for cy in (16.5, 48.0, 98.0, 116.5):
-        items.append(b.part("HotelBeltCornice", loc(0, cy, 0.8), (88, 2.5, 39.5), C_HOTEL_CORNICE, "Concrete", rot=rot))
-
-    # 12 stories × 10 bays of crisp dark overcast windows on the central slab
-    for fl in range(12):
-        wy = 21.5 + fl * 7.6
-        for col in range(10):
-            wx_win = -31.5 + col * 7.0
-            wname = "LitCapableWindow" if rng.random() < 0.45 else "HotelWindow"
-            items.append(b.part(wname, loc(wx_win, wy, 18.4), (4.2, 4.9, 0.6), C_WINDOW_DAY, "Glass", rot=rot, reflectance=0.22, can_collide=False))
-
-    # Iconic Overhanging Roof Crown & Rooftop Signage ("УКРАЇНА" center, "ГОТЕЛЬ" / "HOTEL" on wings)
-    items.append(b.part("HotelRoofCrown", loc(0, 120.5, 0), (80, 6.2, 32), C_HOTEL_DARK, "Slate", rot=rot))
-    items.append(b.part("HotelUkraineSignCenter", loc(0, 119.5, 19.6), (50, 6.4, 0.9), (52, 62, 74), "Metal", rot=rot))
-    items.append(b.part("HotelUkraineSignLeft", loc(-57, 95.2, 22.0), (22, 3.8, 0.8), (52, 62, 74), "Metal", rot=rot))
-    items.append(b.part("HotelUkraineSignRight", loc(57, 95.2, 22.0), (22, 3.8, 0.8), (52, 62, 74), "Metal", rot=rot))
-
-    return b.model("HotelUkraine", items)
+    return b.folder("RoadsAndPlazas", items)
 
 
 # ---------------------------------------------------------------------------
-# 3. Massive Sloped Glass Wall & Dome of Globus Mall (Right behind the Spire!)
-# ---------------------------------------------------------------------------
-def build_globus_glass_wall(b: RbxBuilder) -> str:
-    items: List[str] = []
-    origin = (-132.0, 0.0, -34.0)
-    yaw = 0.24
-
-    # Sweeping sloped glazed glass roof rising cleanly from the plaza floor (Y=0) up to the hillside (Y=27)!
-    # Positive +rx pitches the -Z back edge UP and the +Z front edge DOWN toward the plaza!
-    slope_rot = rot_xyz(+0.54, yaw, 0.0)
-    # Main continuous silver-white frosted/reflective glass curtain
-    items.append(
-        b.part(
-            "GlobusSlopedGlass",
-            transform_local(origin, yaw, 0, 14.0, 4.0),
-            (126, 1.2, 52),
-            C_GLOBUS_GLASS,
-            "Glass",
-            rot=slope_rot,
-            transparency=0.14,
-            reflectance=0.35,
-        )
-    )
-    # Solid silver-gray backing directly beneath glass so it catches bright overcast sky cleanly
-    items.append(
-        b.part(
-            "GlobusBacking",
-            transform_local(origin, yaw, 0, 12.6, 3.2),
-            (124, 1.2, 50),
-            (152, 160, 166),
-            "Concrete",
-            rot=slope_rot,
-        )
-    )
-    # Side masonry cheek wall closing the front edge of the Globus pavilion
-    items.append(b.part("GlobusBaseWall", transform_local(origin, yaw, 0, 4.5, 25.0), (126, 9.0, 3.0), C_HOTEL_DARK, "Granite", rot=rot_xyz(0, yaw, 0)))
-    # Aluminum structural glazing mullions (vertical & horizontal ribs matching the photo!)
-    for rx in range(-58, 62, 8):
-        items.append(b.part("GlobusVertRib", transform_local(origin, yaw, rx, 14.5, 4.3), (0.55, 0.9, 52.2), C_GLOBUS_RIB, "Metal", rot=slope_rot))
-    for rz_off in (-18, -9, 0, 9, 18):
-        items.append(b.part("GlobusHorizRib", transform_local(origin, yaw, 0, 14.5 - rz_off * 0.51, 4.3 + rz_off * 0.85), (126.2, 0.7, 0.5), C_GLOBUS_RIB, "Metal", rot=slope_rot))
-
-    # Upper Globus glass dome peeking above the sloped roof (stepped faceted glazed dome)
-    dome_pos = transform_local(origin, yaw, -24.0, 29.0, -14.0)
-    items.append(b.cyl_y("GlobusUpperDomeBase", dome_pos, 18.0, 3.0, C_GLOBUS_RIB, "Metal"))
-    for ri, (rr, ry, rh) in enumerate([(17.0, 2.5, 3.0), (13.8, 5.2, 2.8), (9.2, 7.6, 2.2)]):
-        items.append(b.cyl_y(f"GlobusUpperDome_{ri}", (dome_pos[0], dome_pos[1] + ry, dome_pos[2]), rr, rh, C_GLOBUS_GLASS, "Glass", transparency=0.2, reflectance=0.4))
-        items.append(b.cyl_y(f"GlobusUpperRib_{ri}", (dome_pos[0], dome_pos[1] + ry + rh / 2.0, dome_pos[2]), rr + 0.2, 0.35, C_GLOBUS_RIB, "Metal"))
-
-    # Small foreground-right Globus glass dome (visible in bottom-right corner of photo!)
-    sd_x, sd_z = 84.0, 118.0
-    items.append(b.cyl_y("GlobusSmallRim", (sd_x, 1.2, sd_z), 12.5, 2.4, C_PAVING_DARK, "Granite"))
-    for ri, (rr, ry, rh) in enumerate([(11.2, 3.4, 2.4), (8.8, 5.6, 2.2), (5.5, 7.5, 1.8)]):
-        items.append(b.cyl_y(f"GlobusSmallDome_{ri}", (sd_x, ry, sd_z), rr, rh, C_GLOBUS_GLASS, "Glass", transparency=0.22, reflectance=0.4))
-        items.append(b.cyl_y(f"GlobusSmallRib_{ri}", (sd_x, ry + rh / 2.0, sd_z), rr + 0.18, 0.3, C_GLOBUS_RIB, "Metal"))
-
-    return b.model("GlobusGlassComplex", items)
-
-
-# ---------------------------------------------------------------------------
-# 4. Independence Monument / Spire (Монумент Незалежності)
+# 2. Independence Monument / Spire (Монумент Незалежності) — True 1:1 Scale (124 studs = 62m)
 # ---------------------------------------------------------------------------
 def build_independence_spire(b: RbxBuilder) -> str:
     items: List[str] = []
-    cx, cz = -92.0, -8.0
+    cx, cz = 8.0, 158.0
 
-    # Stepped granite circular/octagonal base
-    items.append(b.cyl_y("SpireStep1", (cx, 0.9, cz), 15.5, 1.8, C_PAVING_DARK, "Granite"))
-    items.append(b.cyl_y("SpireStep2", (cx, 2.2, cz), 13.2, 1.2, C_MARBLE_SHADE, "Marble"))
+    # Stepped circular marble & granite pedestal
+    items.append(b.cyl_y("SpireStep1", (cx, 0.9, cz), 16.5, 1.8, C_PLAZA_DARK, "Granite"))
+    items.append(b.cyl_y("SpireStep2", (cx, 2.2, cz), 14.0, 1.2, C_MARBLE_SHADE, "Marble"))
 
-    # Baroque-classical white marble temple pavilion base (Y = 2.8 .. 20.5)
-    items.append(b.part("SpirePavilionCore", (cx, 11.5, cz), (14.5, 17.5, 14.5), C_MARBLE, "Marble"))
-    # Dark recessed portal arches on all 4 faces
-    for dx, dz, sx, sz in [(0, 7.35, 6.2, 0.6), (0, -7.35, 6.2, 0.6), (7.35, 0, 0.6, 6.2), (-7.35, 0, 0.6, 6.2)]:
-        items.append(b.part("PavilionArchRecess", (cx + dx, 10.5, cz + dz), (sx, 11.5, sz), C_ARCH_RECESS, "Slate"))
-    # Paired white corner columns around the pavilion (authentic baroque detail!)
+    # Baroque-classical white marble temple base (Y = 2.8 .. 22.0)
+    items.append(b.part("SpirePavilionCore", (cx, 12.2, cz), (15.0, 18.8, 15.0), C_MARBLE, "Marble"))
+    for dx, dz, sx, sz in [(0, 7.6, 6.4, 0.7), (0, -7.6, 6.4, 0.7), (7.6, 0, 0.7, 6.4), (-7.6, 0, 0.7, 6.4)]:
+        items.append(b.part("PavilionArchRecess", (cx + dx, 11.2, cz + dz), (sx, 12.2, sz), C_ARCH_DARK, "Slate"))
     for sx in (-1, 1):
         for sz in (-1, 1):
-            for ox, oz in ((7.6, 5.2), (5.2, 7.6)):
-                items.append(b.cyl_y("PavilionCol", (cx + sx * ox, 11.2, cz + sz * oz), 0.72, 16.5, C_MARBLE, "Marble"))
-    # Ornate cornice & baroque slate/white curved pedestal cap (Y = 20.5 .. 27.5)
-    items.append(b.part("PavilionCornice", (cx, 20.8, cz), (18.2, 2.0, 18.2), C_MARBLE, "Marble"))
-    items.append(b.part("PavilionGoldBand", (cx, 22.1, cz), (16.5, 0.8, 16.5), C_GOLD, "Metal", reflectance=0.35))
-    items.append(b.part("PavilionBaroqueDome", (cx, 23.0, cz), (13.0, 13.0, 13.0), C_MONUMENT_DOME, "Slate", shape=SHAPE_BALL))
-    items.append(b.cyl_y("ColumnBaseDrum", (cx, 28.5, cz), 4.4, 3.2, C_MARBLE_SHADE, "Marble"))
+            for ox, oz in ((7.9, 5.4), (5.4, 7.9)):
+                items.append(b.cyl_y("PavilionCol", (cx + sx * ox, 11.8, cz + sz * oz), 0.75, 17.6, C_MARBLE, "Marble"))
+    items.append(b.part("PavilionCornice", (cx, 22.0, cz), (19.0, 2.2, 19.0), C_MARBLE, "Marble"))
+    items.append(b.part("PavilionGoldTrim", (cx, 23.4, cz), (17.2, 0.85, 17.2), C_GOLD, "Metal", reflectance=0.35))
+    items.append(b.part("PavilionBaroqueDome", (cx, 24.4, cz), (13.5, 13.5, 13.5), (128, 130, 136), "Slate", shape=SHAPE_BALL))
+    items.append(b.cyl_y("SpireBaseDrum", (cx, 30.2, cz), 4.5, 3.2, C_MARBLE_SHADE, "Marble"))
 
-    # Slender, soaring white fluted triumphal column (Y = 30 .. 104, exact slender ratio from photo!)
-    for y0, y1, rad in [(30.0, 56.0, 3.15), (56.0, 82.0, 2.85), (82.0, 104.0, 2.60)]:
+    # Tall slender white fluted triumphal column (Y = 32 .. 108)
+    for y0, y1, rad in [(32.0, 58.0, 3.3), (58.0, 84.0, 3.0), (84.0, 108.0, 2.7)]:
         h = y1 - y0
         ym = (y0 + y1) / 2.0
         items.append(b.cyl_y("SpireShaft", (cx, ym, cz), rad, h, C_MARBLE, "Marble"))
-        # Subtle flutes
         for fi in range(8):
             ang = fi * math.pi / 4.0
             items.append(
@@ -551,32 +447,30 @@ def build_independence_spire(b: RbxBuilder) -> str:
                 )
             )
 
-    # Flared ornate Gilded Corinthian Capital (unmistakable bright gold collar in photo!)
-    items.append(b.cyl_y("CapitalLowerGold", (cx, 105.0, cz), 3.3, 2.6, C_GOLD, "Metal", reflectance=0.4))
-    items.append(b.part("CapitalFlaredGold", (cx, 107.6, cz), (8.2, 2.8, 8.2), C_GOLD, "Metal", reflectance=0.45))
-    items.append(b.cyl_y("CapitalTopPedestal", (cx, 110.2, cz), 2.8, 2.4, C_GOLD, "Metal", reflectance=0.45))
+    # Flared Gilded Corinthian Capital (Y = 108 .. 115)
+    items.append(b.cyl_y("CapitalLower", (cx, 109.2, cz), 3.4, 2.6, C_GOLD, "Metal", reflectance=0.4))
+    items.append(b.part("CapitalAbacus", (cx, 111.8, cz), (8.4, 2.8, 8.4), C_GOLD, "Metal", reflectance=0.45))
+    items.append(b.cyl_y("CapitalCrown", (cx, 114.2, cz), 2.8, 2.2, C_GOLD, "Metal", reflectance=0.45))
 
-    # Dark Bronze Berehynia Statue with outstretched arms & gilded viburnum wreath (iconic silhouette!)
-    items.append(b.cyl_y("BerehyniaRobe", (cx, 115.5, cz), 1.6, 8.2, C_BRONZE, "Metal", reflectance=0.25))
-    items.append(b.part("BerehyniaTorso", (cx, 120.2, cz), (2.4, 3.4, 1.8), C_BRONZE, "Metal"))
-    items.append(b.part("BerehyniaHead", (cx, 123.0, cz), (1.7, 1.7, 1.7), C_BRONZE, "Metal", shape=SHAPE_BALL))
-    # Dramatic V-shaped raised arms & flowing drapery visible against the overcast sky
-    items.append(b.part("BerehyniaArmL", (cx - 3.2, 123.5, cz), (1.1, 6.2, 1.0), C_BRONZE, "Metal", rot=rot_xyz(0, 0, 0.58)))
-    items.append(b.part("BerehyniaArmR", (cx + 3.2, 123.5, cz), (1.1, 6.2, 1.0), C_BRONZE, "Metal", rot=rot_xyz(0, 0, -0.58)))
-    # Gilded viburnum wreath held overhead
-    items.append(b.part("BerehyniaWreath", (cx, 126.8, cz), (8.6, 1.2, 1.0), C_GOLD, "Metal", reflectance=0.5))
+    # Dark Bronze Berehynia Statue with gilded viburnum wreath (Y = 115 .. 131)
+    items.append(b.cyl_y("BerehyniaRobe", (cx, 119.5, cz), 1.6, 8.4, C_BRONZE, "Metal", reflectance=0.25))
+    items.append(b.part("BerehyniaTorso", (cx, 124.2, cz), (2.4, 3.4, 1.8), C_BRONZE, "Metal"))
+    items.append(b.part("BerehyniaHead", (cx, 127.0, cz), (1.7, 1.7, 1.7), C_BRONZE, "Metal", shape=SHAPE_BALL))
+    items.append(b.part("BerehyniaArmL", (cx - 3.2, 127.6, cz), (1.1, 6.2, 1.0), C_BRONZE, "Metal", rot=rot_xyz(0, 0, 0.58)))
+    items.append(b.part("BerehyniaArmR", (cx + 3.2, 127.6, cz), (1.1, 6.2, 1.0), C_BRONZE, "Metal", rot=rot_xyz(0, 0, -0.58)))
+    items.append(b.part("BerehyniaWreath", (cx, 130.8, cz), (8.8, 1.2, 1.0), C_GOLD, "Metal", reflectance=0.5))
 
-    # Evening uplights (off in overcast daylight, automatically turn on for BlueHour/Night!)
-    for ux, uz in [(cx - 6, cz + 8), (cx + 6, cz + 8)]:
+    # Evening uplights (auto-enabled in BlueHour/Dusk/Night presets)
+    for ux, uz in [(cx - 7, cz - 7), (cx + 7, cz - 7)]:
         items.append(
             b.part(
                 "SpireUplight",
-                (ux, 22.0, uz),
+                (ux, 23.0, uz),
                 (1.0, 0.4, 1.0),
                 C_GOLD,
                 "Metal",
                 can_collide=False,
-                children=[b.spot_light((255, 224, 162), brightness=4.0, light_range=110.0, angle=58.0, face=1, enabled=False)],
+                children=[b.spot_light((255, 224, 162), brightness=4.2, light_range=120.0, angle=58.0, face=1, enabled=False)],
             )
         )
 
@@ -584,330 +478,442 @@ def build_independence_spire(b: RbxBuilder) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 5. Kyiv Conservatory (National Music Academy) — Bright White Neoclassical Palace
+# 3. Curved Concave Globus Glass Amphitheater & Dome (Directly behind Spire!)
+# ---------------------------------------------------------------------------
+def build_south_globus_amphitheater(b: RbxBuilder) -> str:
+    items: List[str] = []
+    # Matches the unmistakable concave semicircular curved glass & stone amphitheater at bottom-center of satellite!
+    arc_cx, arc_cz = 8.0, 158.0  # Concentric with the Independence Monument star plaza!
+    arc_r = 74.0
+
+    # 9 curved sloped-glass segments sweeping from angle -42° to +42° behind the Spire (+Z side)
+    num_seg = 9
+    for i in range(num_seg):
+        frac = (i / (num_seg - 1)) * 2.0 - 1.0  # -1 .. +1
+        ang = frac * 0.72  # ~ +/- 41 degrees
+        sx = arc_cx + math.sin(ang) * arc_r
+        sz = arc_cz + math.cos(ang) * arc_r
+        # Face inward toward the Spire (-Z direction at ang=0)
+        yaw = ang
+        # Sloped silver-white glazed roof rising backward away from plaza toward Hotel Ukraine hill!
+        slope_rot = rot_xyz(-0.48, yaw, 0.0)
+        items.append(b.part(f"GlobusArcGlass_{i}", (sx, 14.0, sz), (19.5, 1.2, 42.0), C_GLOBUS_GLASS, "Glass", rot=slope_rot, transparency=0.16, reflectance=0.38))
+        items.append(b.part(f"GlobusArcBack_{i}", (sx, 12.6, sz), (19.0, 1.2, 40.0), (148, 156, 162), "Concrete", rot=slope_rot))
+        items.append(b.part(f"GlobusArcRib_{i}", (sx, 14.6, sz), (0.6, 1.0, 42.4), C_GLOBUS_RIB, "Metal", rot=slope_rot))
+        # Curved stone front parapet wall at base of glass wall
+        fx = arc_cx + math.sin(ang) * (arc_r - 17.0)
+        fz = arc_cz + math.cos(ang) * (arc_r - 17.0)
+        items.append(b.part(f"GlobusFrontWall_{i}", (fx, 3.8, fz), (16.5, 7.6, 2.4), C_PLAZA_DARK, "Granite", rot=rot_xyz(0, yaw, 0)))
+
+    # Twin corner cylindrical pavilion towers flanking the curved Globus arc (clearly visible on satellite!)
+    for side in (-1, 1):
+        ang = side * 0.78
+        tx = arc_cx + math.sin(ang) * (arc_r - 12.0)
+        tz = arc_cz + math.cos(ang) * (arc_r - 12.0)
+        items.append(b.cyl_y("GlobusCornerTurret", (tx, 14.0, tz), 8.2, 28.0, C_MARBLE_SHADE, "Limestone"))
+        items.append(b.cyl_y("GlobusTurretCap", (tx, 29.0, tz), 9.0, 2.2, C_GLOBUS_RIB, "Metal"))
+
+    # South Globus Circular Glass Dome perched directly behind the curved amphitheater (visible at bottom-center of satellite!)
+    dx, dz = 10.0, 256.0
+    items.append(b.cyl_y("SouthGlobusDomeBase", (dx, 24.0, dz), 22.0, 6.0, C_PLAZA_LIGHT, "Granite"))
+    for ri, (rr, ry, rh) in enumerate([(20.5, 28.5, 3.0), (16.5, 31.2, 2.6), (11.0, 33.4, 2.2)]):
+        items.append(b.cyl_y(f"SouthGlobusDome_{ri}", (dx, ry, dz), rr, rh, C_GLOBUS_GLASS, "Glass", transparency=0.2, reflectance=0.42))
+        items.append(b.cyl_y(f"SouthGlobusRib_{ri}", (dx, ry + rh / 2.0, dz), rr + 0.2, 0.35, C_GLOBUS_RIB, "Metal"))
+
+    return b.model("SouthGlobusAmphitheater", items)
+
+
+# ---------------------------------------------------------------------------
+# 4. Hotel Ukraine (Готель «Україна») — Crowning the Hilltop at (X=+22, Z=+350, Y=36)
+# ---------------------------------------------------------------------------
+def build_hotel_ukraine(b: RbxBuilder, rng: random.Random) -> str:
+    items: List[str] = []
+    origin = (22.0, 36.0, 348.0)
+    # Facing straight North (-Z) overlooking the Independence Spire and entire Maidan!
+    yaw = math.pi  # Local +Z points to world -Z (toward Maidan!)
+    rot = rot_xyz(0.0, yaw, 0.0)
+
+    def loc(lx: float, ly: float, lz: float) -> Tuple[float, float, float]:
+        return transform_local(origin, yaw, lx, ly, lz)
+
+    # Heavy granite base podium (Y=0..18 local)
+    items.append(b.part("HotelPodium", loc(0, 9.0, 0), (156, 18, 44), C_HOTEL_DARK, "Granite", rot=rot))
+    # Broad 14-story central slab (Y=18..126 local -> world top Y=162!)
+    items.append(b.part("HotelCenterSlab", loc(0, 72.0, 0), (88, 108, 38), C_HOTEL_STONE, "Limestone", rot=rot))
+
+    # Flanking 10-story stepped wings
+    for side, wx in (("West", -60.0), ("East", 60.0)):
+        items.append(b.part(f"HotelWing{side}", loc(wx, 57.0, 4.0), (34, 80, 36), C_HOTEL_STONE, "Limestone", rot=rot))
+        items.append(b.part(f"WingCornice{side}", loc(wx, 98.0, 4.0), (36.5, 2.5, 38.5), C_HOTEL_CORNICE, "Concrete", rot=rot))
+        items.append(b.part(f"WingParapet{side}", loc(wx, 101.2, 4.0), (35.0, 3.8, 37.0), C_HOTEL_DARK, "Slate", rot=rot))
+        for bi in range(5):
+            px = wx - 13.0 + bi * 6.5
+            items.append(b.part("WingPier", loc(px, 57.0, 22.6), (1.5, 80, 1.5), C_HOTEL_PIER, "Limestone", rot=rot))
+        for fl in range(9):
+            wy = 23.0 + fl * 8.0
+            for col in range(4):
+                wx_win = wx - 9.75 + col * 6.5
+                wname = "LitCapableWindow" if rng.random() < 0.42 else "HotelWindow"
+                items.append(b.part(wname, loc(wx_win, wy, 22.4), (3.8, 5.0, 0.6), C_WINDOW_DAY, "Glass", rot=rot, reflectance=0.22, can_collide=False))
+
+    # Central vertical ribs, horizontal cornices & 12×10 windows
+    for bi in range(11):
+        px = -37.5 + bi * 7.5
+        items.append(b.part("HotelVertPier", loc(px, 72.0, 19.8), (1.8, 108, 1.8), C_HOTEL_PIER, "Limestone", rot=rot))
+    for cy in (18.5, 52.0, 104.0, 126.5):
+        items.append(b.part("HotelBeltCornice", loc(0, cy, 0.8), (92, 2.6, 41.5), C_HOTEL_CORNICE, "Concrete", rot=rot))
+    for fl in range(12):
+        wy = 23.5 + fl * 8.2
+        for col in range(10):
+            wx_win = -33.75 + col * 7.5
+            wname = "LitCapableWindow" if rng.random() < 0.45 else "HotelWindow"
+            items.append(b.part(wname, loc(wx_win, wy, 19.4), (4.4, 5.2, 0.6), C_WINDOW_DAY, "Glass", rot=rot, reflectance=0.22, can_collide=False))
+
+    # Rooftop overhanging crown & Ukrainian/English signage facing Maidan (-Z = local +Z)
+    items.append(b.part("HotelRoofCrown", loc(0, 130.5, 0), (84, 6.5, 34), C_HOTEL_DARK, "Slate", rot=rot))
+    items.append(b.part("HotelUkraineSignCenter", loc(0, 129.5, 20.6), (54, 6.8, 0.9), (52, 62, 74), "Metal", rot=rot))
+    items.append(b.part("HotelUkraineSignLeft", loc(-60, 101.2, 23.0), (22, 4.0, 0.8), (52, 62, 74), "Metal", rot=rot))
+    items.append(b.part("HotelUkraineSignRight", loc(60, 101.2, 23.0), (22, 4.0, 0.8), (52, 62, 74), "Metal", rot=rot))
+
+    return b.model("HotelUkraine", items)
+
+
+# ---------------------------------------------------------------------------
+# 5. Kyiv Conservatory (National Music Academy) — Exact SW Footprint at (X=-96, Z=+178)
 # ---------------------------------------------------------------------------
 def build_kyiv_conservatory(b: RbxBuilder) -> str:
     items: List[str] = []
-    cx, cz = -46.0, -76.0
-    width, depth = 74.0, 38.0
+    # Exact satellite position & slight ~8° angle facing the square (+X / -Z)!
+    origin = (-98.0, 0.0, 178.0)
+    yaw = 0.14
+    rot = rot_xyz(0.0, yaw, 0.0)
+    w, d = 70.0, 86.0
 
-    # Ground floor dark recessed arched arcade (7 tall arches!)
-    items.append(b.part("ConsGroundCore", (cx, 8.0, cz - 2.0), (width - 2, 16.0, depth - 4), C_ARCH_RECESS, "Slate"))
+    def loc(lx: float, ly: float, lz: float) -> Tuple[float, float, float]:
+        return transform_local(origin, yaw, lx, ly, lz)
+
+    # Main bright ivory-white neoclassical palace
+    items.append(b.part("ConsGroundCore", loc(-2, 8.0, 0), (w - 4, 16.0, d - 4), C_ARCH_DARK, "Slate", rot=rot))
+    # 7 dark arched portals along BOTH the North (-Z, facing Khreshchatyk) and East (+X, facing Spire) facades!
+    for pi in range(7):
+        px = -w / 2.0 + 4.0 + pi * ((w - 8.0) / 6.0)
+        items.append(b.part("ConsNorthPier", loc(px, 8.0, -d / 2.0 + 1.8), (3.4, 16.0, 4.0), C_CONS_WHITE, "Limestone", rot=rot))
     for pi in range(8):
-        px = cx - width / 2.0 + 2.5 + pi * ((width - 5.0) / 7.0)
-        items.append(b.part("ConsArchPier", (px, 8.0, cz + depth / 2.0 - 1.5), (3.4, 16.0, 4.2), C_CONS_WHITE, "Limestone"))
-    items.append(b.part("ConsFirstFloorBelt", (cx, 16.8, cz), (width + 1.5, 2.2, depth + 1.5), C_CONS_WHITE, "Limestone"))
+        pz = -d / 2.0 + 4.0 + pi * ((d - 8.0) / 7.0)
+        items.append(b.part("ConsEastPier", loc(w / 2.0 - 1.8, 8.0, pz), (4.0, 16.0, 3.4), C_CONS_WHITE, "Limestone", rot=rot))
 
-    # Upper 2-story recessed wall behind the grand Corinthian colonnade
-    items.append(b.part("ConsUpperCore", (cx, 29.0, cz - 2.2), (width - 4, 23.0, depth - 5), C_CONS_TRIM, "Limestone"))
-    for wi in range(11):
-        wx = cx - 30.0 + wi * 6.0
-        for wy in (23.5, 33.5):
-            items.append(b.part("LitCapableWindow", (wx, wy, cz + depth / 2.0 - 4.4), (3.0, 5.2, 0.4), C_WINDOW_DAY, "Glass"))
+    items.append(b.part("ConsBelt", loc(0, 16.8, 0), (w + 1.5, 2.2, d + 1.5), C_CONS_WHITE, "Limestone", rot=rot))
+    items.append(b.part("ConsUpperCore", loc(-2, 29.0, 2), (w - 6, 23.0, d - 6), (208, 206, 200), "Limestone", rot=rot))
 
-    # Iconic dense row of 14 tall white Corinthian columns across the Conservatory facade!
+    # Tall slender white Corinthian columns wrapping both the North (-Z) and East (+X) facades!
+    for ci in range(12):
+        cx_col = -w / 2.0 + 5.0 + ci * ((w - 10.0) / 11.0)
+        items.append(b.cyl_y("ConsColN", loc(cx_col, 28.5, -d / 2.0 + 0.5), 0.78, 22.0, C_CONS_WHITE, "Marble"))
     for ci in range(14):
-        col_x = cx - 32.5 + ci * 5.0
-        items.append(b.cyl_y("ConsColumn", (col_x, 28.5, cz + depth / 2.0 - 0.5), 0.78, 22.0, C_CONS_WHITE, "Marble"))
-        items.append(b.part("ConsColCap", (col_x, 39.8, cz + depth / 2.0 - 0.5), (2.0, 0.9, 2.0), C_CONS_WHITE, "Marble"))
+        cz_col = -d / 2.0 + 5.0 + ci * ((d - 10.0) / 13.0)
+        items.append(b.cyl_y("ConsColE", loc(w / 2.0 - 0.5, 28.5, cz_col), 0.78, 22.0, C_CONS_WHITE, "Marble"))
 
-    # Classical entablature & crisp white-gray hipped sloped roof (matching photo!)
-    items.append(b.part("ConsEntablature", (cx, 42.2, cz), (width + 2.5, 3.8, depth + 2.5), C_CONS_WHITE, "Limestone"))
-    # Hipped roof using opposing WedgeParts + central crown
-    items.append(b.wedge("ConsRoofFront", (cx, 48.5, cz + 10.0), (width + 2.0, 9.0, 20.0), C_CONS_ROOF, "Slate", rot=rot_xyz(0, math.pi, 0)))
-    items.append(b.wedge("ConsRoofBack", (cx, 48.5, cz - 10.0), (width + 2.0, 9.0, 20.0), C_CONS_ROOF, "Slate"))
-    items.append(b.part("ConsRoofRidge", (cx, 53.1, cz), (width - 8.0, 0.8, 3.0), C_CONS_TRIM, "Metal"))
-
-    # Flanking lower white annex wing extending left behind the Spire (visible in photo!)
-    items.append(b.part("ConsLeftWing", (cx - 52.0, 17.0, cz - 4.0), (34, 34, 30), C_CONS_WHITE, "Limestone"))
-    items.append(b.part("ConsLeftRoof", (cx - 52.0, 36.5, cz - 4.0), (36, 5.0, 32), C_CONS_ROOF, "Slate"))
-
-    # Classical signage strip on frieze
-    items.append(b.part("ConservatorySign", (cx, 16.8, cz + depth / 2.0 + 1.0), (46, 2.2, 0.4), (48, 52, 58), "Metal"))
+    items.append(b.part("ConsEntablature", loc(0, 42.2, 0), (w + 2.5, 3.6, d + 2.5), C_CONS_WHITE, "Limestone", rot=rot))
+    # Pale gray-white hipped pitched roof (clearly visible on satellite!)
+    items.append(b.wedge("ConsRoofW", loc(-w / 4.0, 48.0, 0), (d + 1.0, 8.4, w / 2.0 + 1.0), C_CONS_ROOF, "Slate", rot=rot_xyz(0, yaw + math.pi / 2.0, 0)))
+    items.append(b.wedge("ConsRoofE", loc(w / 4.0, 48.0, 0), (d + 1.0, 8.4, w / 2.0 + 1.0), C_CONS_ROOF, "Slate", rot=rot_xyz(0, yaw - math.pi / 2.0, 0)))
+    # Lower L-wing extending SW behind Conservatory (matches exact satellite footprint!)
+    items.append(b.part("ConsSouthAnnex", loc(-46, 18.0, 22), (38, 36, 48), C_CONS_WHITE, "Limestone", rot=rot))
+    items.append(b.part("ConservatorySign", loc(0, 16.8, -d / 2.0 - 1.1), (48, 2.2, 0.4), (48, 52, 58), "Metal", rot=rot))
 
     return b.model("KyivConservatory", items)
 
 
 # ---------------------------------------------------------------------------
-# 6. Grand Curved Stalinist Arcade & Main Post Office (Right side of photo!)
+# 6. Trade Unions Building + Clock Tower — Exact L-Shaped NE Corner (Top-Right of Satellite!)
 # ---------------------------------------------------------------------------
-def build_curved_post_office_arcade(b: RbxBuilder, rng: random.Random) -> str:
+def build_trade_unions(b: RbxBuilder, rng: random.Random) -> str:
     items: List[str] = []
 
-    # 8 smoothly curving Stalinist-baroque architectural bays sweeping down the right side of Maidan
-    # Foreground bay (Z=+105) is the monumental Main Post Office portico with giant 2-story dark arches!
-    num_bays = 8
-    for bi in range(num_bays):
-        t = bi / (num_bays - 1)  # 0 = foreground right, 1 = curving into Khreshchatyk background
-        bz = 112.0 - t * 238.0
-        # Gentle concave sweep curving inward as it goes down Khreshchatyk (just like the real photo!)
-        bx = 128.0 - 24.0 * math.sin(t * math.pi * 0.72)
-        # Tangent angle along the curve so facade faces inward toward the square (-X)
-        yaw = -0.18 * math.cos(t * math.pi * 0.72)
-        rot = rot_xyz(0.0, yaw, 0.0)
+    # Wing 1: Facing West along Mykhailivska Street (X = +116, Z = -126, length = 148)
+    items.append(b.part("TradeWingWest", (118, 34.0, -126), (34, 68, 150), C_TRADE_WHITE, "Concrete"))
+    items.append(b.part("TradeWingWestRoof", (118, 69.2, -126), (36, 2.4, 152), C_TRADE_RIB, "Concrete"))
+    # Vertical white modernist fins & ribbon windows facing the North Plaza (-X)
+    for fz in range(-194, -52, 8):
+        items.append(b.part("TradeFinW", (100.4, 34.0, fz), (1.3, 68, 0.9), C_TRADE_WHITE, "Concrete"))
+    for fl in range(6):
+        fy = 16.0 + fl * 8.6
+        items.append(b.part("TradeGlassW", (100.9, fy, -126), (0.4, 4.4, 140), C_WINDOW_DAY, "Glass"))
 
-        bay_len = 38.5
-        bay_depth = 38.0
-        is_post_office = (bi <= 1)
-        bay_h = 68.0 if is_post_office else 58.0
+    # Wing 2: Turning 90° East along Khreshchatyk (X = +194, Z = -64, length = 148)
+    items.append(b.part("TradeWingSouth", (192, 34.0, -64), (144, 68, 34), C_TRADE_WHITE, "Concrete"))
+    items.append(b.part("TradeWingSouthRoof", (192, 69.2, -64), (146, 2.4, 36), C_TRADE_RIB, "Concrete"))
+    for fx in range(122, 262, 8):
+        items.append(b.part("TradeFinS", (fx, 34.0, -46.4), (0.9, 68, 1.3), C_TRADE_WHITE, "Concrete"))
+    for fl in range(6):
+        fy = 16.0 + fl * 8.6
+        items.append(b.part("TradeGlassS", (192, fy, -46.9), (138, 4.4, 0.4), C_WINDOW_DAY, "Glass"))
+
+    # Iconic Corner Clock Tower right at the SW corner (X = +104, Z = -50, height = 98!)
+    cx, cz = 104.0, -50.0
+    items.append(b.part("ClockTowerShaft", (cx, 48.0, cz), (16, 96, 16), C_TRADE_WHITE, "Concrete"))
+    items.append(b.part("ClockTowerCap", (cx, 97.2, cz), (17.5, 2.4, 17.5), C_TRADE_RIB, "Concrete"))
+    items.append(
+        b.part(
+            "TradeUnionsClockFace",
+            (cx, 84.0, cz),
+            (16.8, 14.0, 16.8),
+            (18, 22, 30),
+            "SmoothPlastic",
+            children=[b.point_light((255, 214, 92), brightness=2.0, light_range=55.0, enabled=False)],
+        )
+    )
+
+    return b.model("TradeUnionsBuilding", items)
+
+
+# ---------------------------------------------------------------------------
+# 7. Main Post Office (NW Corner) & Curved Khreshchatyk Stalinist Arcade (Left of Satellite!)
+# ---------------------------------------------------------------------------
+def build_post_office_and_west_khreshchatyk(b: RbxBuilder, rng: random.Random) -> str:
+    items: List[str] = []
+
+    # L-Shaped Main Post Office at NW corner (X = -102, Z = -96) matching exact satellite shape!
+    # East wing facing North Plaza (+X)
+    items.append(b.part("PostOfficeEastWing", (-92, 30.0, -108), (38, 60, 118), C_POST_STONE, "Sandstone"))
+    items.append(b.part("PostOfficeEastRoof", (-92, 62.0, -108), (40, 4.0, 120), C_SLATE_ROOF, "Slate"))
+    # Terracotta-roofed historic block extending West at top-left of Post Office (visible on satellite!)
+    items.append(b.part("PostOfficeNorthWing", (-156, 26.0, -168), (112, 52, 42), C_POST_STONE, "Sandstone"))
+    items.append(b.part("PostOfficeNorthRoof", (-156, 54.0, -168), (115, 4.0, 45), C_TERRACOTTA_ROOF, "Slate"))
+
+    # Monumental South Portico of Main Post Office facing Khreshchatyk (+Z) with giant 2-story dark arches
+    items.append(b.part("PostPorticoBack", (-112, 12.0, -52), (82, 24, 24), C_ARCH_DARK, "Slate"))
+    for px in range(-146, -72, 12):
+        items.append(b.part("PostPorticoPier", (px, 12.0, -40.5), (3.8, 24, 4.4), C_POST_STONE, "Granite"))
+    items.append(b.part("PostPorticoUpper", (-112, 42.0, -52), (84, 36, 28), C_POST_STONE, "Sandstone"))
+    items.append(b.part("PostPorticoCornice", (-112, 61.5, -52), (88, 3.0, 32), C_POST_TRIM, "Limestone"))
+    items.append(b.part("PostOfficeSign", (-112, 24.5, -38.0), (36, 3.0, 0.6), (42, 46, 54), "Metal"))
+
+    # Curving Stalinist-baroque Khreshchatyk Arcade sweeping West-Southwest (exact satellite curve!)
+    for bi in range(6):
+        t = (bi + 0.5) / 6.0
+        bx = -152.0 - t * 280.0
+        bz = -48.0 + 44.0 * (t ** 1.6)
+        slope = 44.0 * 1.6 * (t ** 0.6) / 280.0
+        yaw = +math.atan(slope)
+        rot = rot_xyz(0, yaw, 0)
+        bw, bh, bd = 54.0, 56.0, 34.0
 
         def loc(lx: float, ly: float, lz: float) -> Tuple[float, float, float]:
             return transform_local((bx, 0.0, bz), yaw, lx, ly, lz)
 
-        # Monumental 2-story recessed dark arched colonnade at street level
-        items.append(b.part(f"ArcadeGroundBack_{bi}", loc(3.0, 12.0, 0), (bay_depth - 6, 24.0, bay_len - 1), C_ARCH_RECESS, "Slate", rot=rot))
-        for p_off in (-12.5, -4.2, 4.2, 12.5):
-            items.append(b.part("ArcadePier", loc(-bay_depth / 2.0 + 2.0, 12.0, p_off), (4.4, 24.0, 3.6), C_POST_STONE, "Granite", rot=rot))
-        items.append(b.part("ArcadeArchLintels", loc(-bay_depth / 2.0 + 2.0, 23.2, 0), (4.8, 3.4, bay_len + 1.0), C_POST_TRIM, "Limestone", rot=rot))
+        items.append(b.part(f"KhreshArcadeGround_{bi}", loc(0, 11.0, -2), (bw - 2, 22, bd - 6), C_ARCH_DARK, "Slate", rot=rot))
+        for px in (-20, -7, 7, 20):
+            items.append(b.part("KhreshPier", loc(px, 11.0, bd / 2 - 2), (3.6, 22, 4.0), C_POST_STONE, "Granite", rot=rot))
+        items.append(b.part(f"KhreshArcadeUpper_{bi}", loc(0, 39.0, 0), (bw + 2, 34, bd), C_POST_STONE, "Sandstone", rot=rot))
+        items.append(b.part(f"KhreshArcadeCornice_{bi}", loc(0, 57.2, 0), (bw + 4, 2.6, bd + 2.5), C_POST_TRIM, "Limestone", rot=rot))
+        items.append(b.part(f"KhreshArcadeRoof_{bi}", loc(0, 60.0, 0), (bw, 3.2, bd - 2), C_SLATE_ROOF, "Slate", rot=rot))
+        for fl in range(3):
+            wy = 28.0 + fl * 9.0
+            for wx in (-18, -6, 6, 18):
+                wname = "LitCapableWindow" if rng.random() < 0.35 else "KhreshWin"
+                items.append(b.part(wname, loc(wx, wy, bd / 2 + 0.25), (4.2, 5.2, 0.5), C_WINDOW_DAY, "Glass", rot=rot, can_collide=False))
 
-        # Upper Stalinist sandstone stories (Y = 24 .. bay_h)
-        upper_h = bay_h - 24.0
-        items.append(b.part(f"ArcadeUpper_{bi}", loc(0.0, 24.0 + upper_h / 2.0, 0), (bay_depth, upper_h, bay_len + 0.8), C_POST_STONE, "Sandstone", rot=rot))
+    # South-side Khreshchatyk historic blocks opposite the curved arcade (bottom-left of satellite!)
+    for bi in range(4):
+        bx = -205.0 - bi * 64.0
+        bz = 112.0 + bi * 16.0
+        srot = rot_xyz(0, +0.22, 0)
+        items.append(b.part(f"SouthKhreshBlock_{bi}", (bx, 25.0, bz), (64, 50, 38), C_KYIV_OCHRE, "Sandstone", rot=srot))
+        items.append(b.part(f"SouthKhreshRoof_{bi}", (bx, 51.5, bz), (66, 3.2, 40), C_TERRACOTTA_ROOF, "Slate", rot=srot))
+        for fl in range(3):
+            for wx in (-20, -7, 7, 20):
+                p = transform_local((bx, 0, bz), +0.22, wx, 14.0 + fl * 11.0, -19.2)
+                items.append(b.part("SouthKhreshWin", p, (4.4, 5.4, 0.5), C_WINDOW_DAY, "Glass", rot=srot, can_collide=False))
+    # Iconic Stalinist Corner Spire Building down Khreshchatyk (visible down center-right of protest photo!)
+    items.append(b.part("KhreshSpireTowerBase", (-270, 28.0, 48), (44, 56, 40), C_KYIV_OCHRE, "Sandstone"))
+    for fl in range(4):
+        for wz in (-12, -4, 4, 12):
+            items.append(b.part("SpireTowerWin", (-247.7, 12.0 + fl * 11.0, 48 + wz), (0.5, 5.2, 4.0), C_WINDOW_DAY, "Glass", can_collide=False))
+    items.append(b.part("KhreshSpireTurret1", (-270, 66.0, 48), (18, 20, 18), C_POST_TRIM, "Limestone"))
+    items.append(b.cyl_y("KhreshSpireNeedle", (-270, 88.0, 48), 0.8, 24.0, C_SLATE_ROOF, "Metal"))
 
-        # Rhythmic vertical pilasters & recessed dark overcast windows facing Maidan (-X)
-        for p_off in (-13.0, -6.5, 0.0, 6.5, 13.0):
-            items.append(b.part("ArcadePilaster", loc(-bay_depth / 2.0 - 0.5, 24.0 + upper_h / 2.0, p_off), (1.3, upper_h, 1.3), C_POST_TRIM, "Limestone", rot=rot))
-        num_floors = 4 if is_post_office else 3
-        for fl in range(num_floors):
-            wy = 30.0 + fl * 9.0
-            for wz in (-9.75, -3.25, 3.25, 9.75):
-                wname = "LitCapableWindow" if rng.random() < 0.35 else "ArcadeWin"
-                items.append(b.part(wname, loc(-bay_depth / 2.0 - 0.15, wy, wz), (0.4, 5.2, 3.6), C_WINDOW_DAY, "Glass", rot=rot, reflectance=0.2, can_collide=False))
-
-        # Heavy projecting cornice + rooftop balustrade + slate roof
-        items.append(b.part("ArcadeCornice", loc(-0.8, bay_h + 1.2, 0), (bay_depth + 3.2, 2.6, bay_len + 1.2), C_POST_TRIM, "Limestone", rot=rot))
-        items.append(b.part("ArcadeParapet", loc(-bay_depth / 2.0 + 0.5, bay_h + 4.0, 0), (1.2, 3.2, bay_len + 0.8), C_POST_DARK, "Concrete", rot=rot))
-        items.append(b.part("ArcadeRoof", loc(2.0, bay_h + 3.5, 0), (bay_depth - 4.0, 3.0, bay_len), C_SLATE_ROOF, "Slate", rot=rot))
-
-        if bi == 0:
-            items.append(b.part("PostOfficeSign", loc(-bay_depth / 2.0 - 1.2, 24.0, 0), (0.6, 2.8, 22.0), (42, 46, 54), "Metal", rot=rot))
-
-    return b.model("CurvedPostOfficeArcade", items)
+    return b.model("MainPostOfficeAndKhreshchatyk", items)
 
 
 # ---------------------------------------------------------------------------
-# 7. Background Khreshchatyk Spire Building & Distant Kyiv Winter Skyline
+# 8. Adjacent Building East ("Museum of Jellyfish" block) + Bus Station + Kyiv Buses
 # ---------------------------------------------------------------------------
-def build_kyiv_skyline(b: RbxBuilder, rng: random.Random) -> str:
+def build_east_adjacent_and_bus_station(b: RbxBuilder, rng: random.Random) -> str:
     items: List[str] = []
 
-    # Iconic Stalinist Corner Building with Tall Stepped Turret & Spire (center-right background in photo!)
-    sx, sz = 36.0, -162.0
-    items.append(b.part("SpireBldgBase", (sx, 26.0, sz), (46, 52, 42), C_KYIV_OCHRE, "Sandstone"))
-    items.append(b.part("SpireBldgCornice", (sx, 53.0, sz), (49, 2.4, 45), C_POST_TRIM, "Limestone"))
-    items.append(b.part("SpireBldgTurret1", (sx + 2.0, 65.0, sz + 4.0), (20, 22, 20), C_KYIV_OCHRE, "Limestone"))
-    items.append(b.part("SpireBldgTurret2", (sx + 2.0, 82.0, sz + 4.0), (12, 14, 12), C_POST_TRIM, "Limestone"))
-    items.append(b.cyl_y("SpireBldgNeedle", (sx + 2.0, 99.0, sz + 4.0), 0.75, 22.0, C_SLATE_ROOF, "Metal"))
-    for fy in (12, 24, 36, 46):
-        for wx in range(-16, 18, 8):
-            items.append(b.part("BgSpireWin", (sx + wx, fy, sz + 21.1), (3.4, 4.8, 0.4), C_WINDOW_DAY, "Glass"))
+    # --- Adjacent Building East of Cross-Street (Khreshchatyk 7/11 / Museum of Jellyfish block in satellite!) ---
+    ax, az = 246.0, 108.0
+    items.append(b.part("AdjacentEastBuilding", (ax, 27.0, az), (144, 54, 42), C_KYIV_CREAM, "Limestone"))
+    items.append(b.part("AdjacentEastCornice", (ax, 55.2, az), (148, 2.6, 45), C_POST_TRIM, "Limestone"))
+    items.append(b.part("AdjacentEastRoof", (ax, 58.0, az), (144, 3.2, 42), C_SLATE_ROOF, "Slate"))
+    for fl in range(4):
+        wy = 12.0 + fl * 10.5
+        for wx in range(-62, 66, 12):
+            wname = "LitCapableWindow" if rng.random() < 0.4 else "AdjWin"
+            items.append(b.part(wname, (ax + wx, wy, az - 21.3), (4.8, 5.6, 0.5), C_WINDOW_DAY, "Glass", can_collide=False))
 
-    # Flanking historic Kyiv blocks continuing behind Conservatory and down Khreshchatyk
-    historic_blocks = [
-        # (x, z, w, h, d, color)
-        (-6, -124, 48, 36, 30, C_KYIV_CREAM),
-        (-68, -138, 66, 38, 32, C_KYIV_CREAM),
-        (82, -172, 46, 48, 36, C_POST_STONE),
-        (54, -222, 54, 44, 38, C_KYIV_OCHRE),
-        (-12, -210, 62, 46, 36, C_KYIV_CREAM),
-        (-112, -165, 58, 42, 34, C_KYIV_OCHRE),
+    # East flanking Trade Unions continuation block (top-right of satellite!)
+    items.append(b.part("EastNorthBlock", (325, 28.0, -76), (112, 56, 46), C_KYIV_OCHRE, "Limestone"))
+    items.append(b.part("EastNorthRoof", (325, 57.5, -76), (115, 3.2, 48), C_SLATE_ROOF, "Slate"))
+
+    # --- Maidan Bus Station Pavilion right along South Khreshchatyk curb (X = +188, Z = +42) ---
+    sx, sz = 188.0, 42.0
+    shelter = [
+        b.part("BusPlatform", (sx, 0.25, sz), (40, 0.7, 12), C_PLAZA_LIGHT, "Granite"),
+        b.part("ShelterBackGlass", (sx, 4.8, sz + 4.4), (34, 8.6, 0.35), (156, 174, 186), "Glass", transparency=0.4),
+        b.part("ShelterCanopy", (sx, 9.6, sz + 0.5), (38, 0.7, 9.5), (62, 68, 76), "Metal"),
+        b.part("ShelterCanopySnow", (sx, 10.1, sz + 0.5), (37.5, 0.28, 9.0), C_SNOW, "Snow"),
+        b.part(
+            "BusStationSign",
+            (sx, 10.8, sz - 4.0),
+            (30, 2.2, 0.5),
+            C_BUS_BLUE,
+            "SmoothPlastic",
+            children=[b.point_light((225, 236, 255), brightness=1.8, light_range=38.0, enabled=False)],
+        ),
+        b.part("BusTimetableBoard", (sx + 10.5, 5.0, sz + 3.6), (7.0, 5.2, 0.45), (228, 230, 234), "SmoothPlastic"),
+        b.part("BenchSeat1", (sx - 8.0, 1.7, sz + 2.2), (8.0, 0.45, 2.0), (122, 92, 64), "WoodPlanks"),
+        b.part("BenchSeat2", (sx + 2.0, 1.7, sz + 2.2), (6.5, 0.45, 2.0), (122, 92, 64), "WoodPlanks"),
     ]
-    for i, (bx, bz, bw, bh, bd, col) in enumerate(historic_blocks):
-        items.append(b.part(f"KyivHistoric_{i}", (bx, bh / 2.0, bz), (bw, bh, bd), col, "Limestone"))
-        items.append(b.part(f"KyivRoof_{i}", (bx, bh + 1.5, bz), (bw + 2, 3.0, bd + 2), C_SLATE_ROOF, "Slate"))
-        for fy in range(10, bh - 4, 10):
-            for wx in range(int(-bw / 2 + 6), int(bw / 2 - 4), 9):
-                items.append(b.part("HistWin", (bx + wx, fy, bz + bd / 2 + 0.15), (3.4, 4.6, 0.35), C_WINDOW_DAY, "Glass", can_collide=False))
+    for px in (sx - 16, sx - 5, sx + 5, sx + 16):
+        shelter.append(b.part("ShelterPost", (px, 4.8, sz + 4.0), (0.55, 9.2, 0.55), (48, 52, 58), "Metal"))
+    items.append(b.model("MaidanBusStation", shelter))
 
-    # Distant misty Kyiv skyline towers (Peeking through overcast haze behind the square!)
-    distant_towers = [
-        (-140, -240, 32, 86, 28, C_KYIV_MIST),
-        (-78, -255, 28, 72, 26, (152, 160, 170)),
-        (-28, -268, 34, 96, 30, (144, 154, 166)),
-        (24, -280, 30, 82, 28, C_KYIV_MIST),
-        (96, -260, 36, 78, 30, (156, 160, 166)),
-        (-195, -215, 38, 74, 30, C_KYIV_MIST),
+    # Metro "M" Entrance Pavilion right at the Khreshchatyk/Instytutska transit hub (X = +146, Z = +46)
+    mx, mz = 146.0, 46.0
+    metro = [
+        b.part("MetroCanopy", (mx, 8.8, mz), (14, 0.8, 12), (46, 78, 60), "Metal"),
+        b.part("MetroWallW", (mx - 6.2, 4.2, mz), (0.8, 8.4, 11), C_PLAZA_DARK, "Granite"),
+        b.part("MetroWallE", (mx + 6.2, 4.2, mz), (0.8, 8.4, 11), C_PLAZA_DARK, "Granite"),
+        b.part("MetroSignBoard", (mx, 10.0, mz - 6.1), (13.4, 2.0, 0.5), (22, 92, 56), "SmoothPlastic"),
+        b.part("MetroPylon", (mx - 8.5, 6.5, mz - 5.5), (0.7, 13.0, 0.7), (48, 52, 58), "Metal"),
+        b.part("MetroM", (mx - 8.5, 14.4, mz - 5.5), (3.0, 3.2, 0.6), (34, 186, 98), "SmoothPlastic"),
     ]
-    for i, (tx, tz, tw, th, td, col) in enumerate(distant_towers):
-        items.append(b.part(f"DistantTower_{i}", (tx, th / 2.0, tz), (tw, th, td), col, "Concrete", cast_shadow=False))
+    items.append(b.model("MetroEntrance", metro))
 
-    return b.model("KyivSkyline", items)
+    # Yellow Kyivpastrans Route 24 City Bus in the exact spot of the yellow bus visible on the satellite photo!
+    bx, bz = 178.0, 24.0
+    bus = [
+        b.part("BusChassis", (bx, 1.9, bz), (28.0, 1.3, 7.8), (38, 40, 44), "Metal"),
+        b.part("BusBody", (bx, 3.9, bz), (28.4, 3.0, 8.4), C_BUS_YELLOW, "SmoothPlastic", reflectance=0.12),
+        b.part("BusStripe", (bx, 3.1, bz), (28.5, 0.7, 8.52), C_BUS_BLUE, "SmoothPlastic"),
+        b.part("BusGlass", (bx, 7.0, bz), (28.0, 3.3, 8.2), C_WINDOW_DAY, "Glass", transparency=0.32, reflectance=0.25),
+        b.part("BusRoof", (bx, 9.2, bz), (28.4, 1.0, 8.4), C_BUS_YELLOW, "SmoothPlastic"),
+        b.part("BusHVAC", (bx + 1.0, 10.2, bz), (7.0, 0.9, 4.6), (206, 210, 214), "Metal"),
+        b.part("BusDestFront", (bx + 14.3, 8.3, bz), (0.3, 1.1, 5.4), (18, 20, 24), "SmoothPlastic"),
+    ]
+    for wx in (-8.5, 8.5):
+        for wz in (-4.0, 4.0):
+            bus.append(b.cyl_z("BusWheel", (bx + wx, 1.7, bz + wz), 1.7, 1.1, (26, 28, 32), "SmoothPlastic"))
+    items.append(b.model("KyivBus_Route24", bus))
+
+    # Second blue-and-yellow Kyiv shuttle bus approaching westbound on Khreshchatyk
+    bx2, bz2 = 248.0, -14.0
+    bus2 = [
+        b.part("Bus2Body", (bx2, 3.9, bz2), (26.0, 3.0, 8.2), C_BUS_BLUE, "SmoothPlastic"),
+        b.part("Bus2Stripe", (bx2, 3.1, bz2), (26.1, 0.7, 8.32), C_UA_YELLOW, "SmoothPlastic"),
+        b.part("Bus2Glass", (bx2, 7.0, bz2), (25.6, 3.3, 8.0), C_WINDOW_DAY, "Glass", transparency=0.32),
+        b.part("Bus2Roof", (bx2, 9.2, bz2), (26.0, 1.0, 8.2), C_BUS_BLUE, "SmoothPlastic"),
+    ]
+    for wx in (-8.0, 8.0):
+        for wz in (-3.9, 3.9):
+            bus2.append(b.cyl_z("Bus2Wheel", (bx2 + wx, 1.7, bz2 + wz), 1.7, 1.1, (26, 28, 32), "SmoothPlastic"))
+    items.append(b.model("KyivBus_Khreshchatyk", bus2))
+
+    return b.folder("EastAdjacentAndBusStation", items)
 
 
 # ---------------------------------------------------------------------------
-# 8. Iconic Maidan Christmas Tree Frame ("Yolka") + Black-Truss Civic Stage + Tents
+# 9. Iconic Yolka Tree, Black-Truss Civic Stage, Canvas Warming Tents & Flagpoles
 # ---------------------------------------------------------------------------
-def build_yolka_stage_and_tents(b: RbxBuilder) -> str:
+def build_gathering_props(b: RbxBuilder) -> str:
     items: List[str] = []
 
-    # --- A. Iconic Conical Maidan Christmas Tree Frame ("Yolka") dead center at (-10, 0, -28) ---
-    yx, yz = -10.0, -28.0
-    yolka: List[str] = [
-        b.cyl_y("YolkaMast", (yx, 29.0, yz), 0.65, 58.0, C_STAGE_TRUSS, "Metal"),
-    ]
-    # Tall slender conical steel frame wrapped in peaceful Ukrainian blue/yellow & civic banners
-    tiers = [
-        (5.5, 8.6, 8.0, (44, 66, 52)),
-        (13.0, 7.4, 7.4, C_UA_BLUE),
+    # Iconic Conical Maidan "Yolka" Frame on the South Plaza between Spire & Khreshchatyk (X=-32, Z=+114)
+    yx, yz = -32.0, 114.0
+    yolka = [b.cyl_y("YolkaMast", (yx, 29.0, yz), 0.65, 58.0, C_STAGE_TRUSS, "Metal")]
+    for ti, (ty, rad, h, col) in enumerate([
+        (5.5, 8.8, 8.0, (44, 66, 52)),
+        (13.0, 7.5, 7.4, C_UA_BLUE),
         (20.0, 6.2, 7.0, (224, 224, 228)),
         (27.0, 5.0, 7.0, C_UA_YELLOW),
         (34.0, 3.9, 6.8, C_UA_BLUE),
         (40.5, 2.8, 6.2, (42, 72, 52)),
         (46.5, 1.8, 5.6, C_UA_YELLOW),
         (52.0, 0.9, 5.0, C_UA_BLUE),
-    ]
-    for ti, (ty, rad, h, col) in enumerate(tiers):
+    ]):
         yolka.append(b.cyl_y(f"YolkaTier_{ti}", (yx, ty, yz), rad, h, col, "Fabric"))
         yolka.append(b.cyl_y(f"YolkaRing_{ti}", (yx, ty + h / 2.0, yz), rad + 0.25, 0.45, C_STAGE_TRUSS, "Metal"))
-    # Central civic placard banner wrapped around mid-Yolka
-    yolka.append(b.part("YolkaBanner", (yx, 20.0, yz), (11.2, 12.5, 11.2), C_UA_BLUE, "SmoothPlastic"))
+    yolka.append(b.part("YolkaBanner", (yx, 20.0, yz), (11.4, 12.5, 11.4), C_UA_BLUE, "SmoothPlastic"))
     items.append(b.model("MaidanYolkaTree", yolka))
 
-    # --- B. Realistic Black-Truss Civic Stage (Bottom-right foreground, X=+72, Z=+76, facing -X into crowd!) ---
-    sx, sz = 72.0, 76.0
+    # Realistic Matte-Black Steel-Truss Civic Stage facing East/South across the crowd (X=-56, Z=+16)
+    sx, sz = -56.0, 16.0
     stage = [
-        # Heavy elevated dark stage deck
-        b.part("StageDeck", (sx, 2.6, sz), (18, 5.2, 34), C_STAGE_BLACK, "Metal"),
-        # Matte-black acoustic back & side walls (matching the photo's real industrial concert stage!)
-        b.part("StageBackWall", (sx + 7.5, 14.5, sz), (2.2, 19.0, 32), C_STAGE_BLACK, "Metal"),
-        b.part("StageSideWallN", (sx, 14.0, sz - 15.5), (17.0, 18.0, 1.6), (116, 120, 126), "Metal"),
-        b.part("StageSideWallS", (sx, 14.0, sz + 15.5), (17.0, 18.0, 1.6), (116, 120, 126), "Metal"),
-        # Sloped black concert roof canopy
-        b.part("StageRoof", (sx, 25.0, sz), (21.0, 2.2, 36.0), C_STAGE_BLACK, "Metal"),
-        # Silver steel scaffolding wings on both sides (super distinctive in the photo!)
-        b.part("ScaffWingL1", (sx - 6.0, 12.5, sz - 21.0), (1.0, 25.0, 1.0), C_STAGE_TRUSS, "Metal"),
-        b.part("ScaffWingL2", (sx + 4.0, 12.5, sz - 21.0), (1.0, 25.0, 1.0), C_STAGE_TRUSS, "Metal"),
-        b.part("ScaffWingR1", (sx - 6.0, 12.5, sz + 21.0), (1.0, 25.0, 1.0), C_STAGE_TRUSS, "Metal"),
-        b.part("ScaffWingR2", (sx + 4.0, 12.5, sz + 21.0), (1.0, 25.0, 1.0), C_STAGE_TRUSS, "Metal"),
-        # Glowing stage backdrop banner facing -X toward crowd
+        b.part("StageDeck", (sx, 2.6, sz), (20, 5.2, 34), C_STAGE_BLACK, "Metal"),
+        b.part("StageBackWall", (sx - 8.5, 14.5, sz), (2.2, 19.0, 32), C_STAGE_BLACK, "Metal"),
+        b.part("StageSideN", (sx, 14.0, sz - 15.5), (18, 18.0, 1.6), (116, 120, 126), "Metal"),
+        b.part("StageSideS", (sx, 14.0, sz + 15.5), (18, 18.0, 1.6), (116, 120, 126), "Metal"),
+        b.part("StageRoof", (sx, 25.0, sz), (22, 2.2, 36), C_STAGE_BLACK, "Metal"),
+        b.part("ScaffN1", (sx - 6, 12.5, sz - 21), (1.0, 25, 1.0), C_STAGE_TRUSS, "Metal"),
+        b.part("ScaffN2", (sx + 5, 12.5, sz - 21), (1.0, 25, 1.0), C_STAGE_TRUSS, "Metal"),
+        b.part("ScaffS1", (sx - 6, 12.5, sz + 21), (1.0, 25, 1.0), C_STAGE_TRUSS, "Metal"),
+        b.part("ScaffS2", (sx + 5, 12.5, sz + 21), (1.0, 25, 1.0), C_STAGE_TRUSS, "Metal"),
         b.part(
             "StageBannerMain",
-            (sx + 6.0, 14.5, sz),
+            (sx - 6.8, 14.5, sz),
             (0.6, 13.0, 26.0),
             C_UA_BLUE,
             "SmoothPlastic",
-            children=[b.point_light((195, 220, 255), brightness=2.2, light_range=55.0, enabled=False)],
+            children=[b.point_light((195, 220, 255), brightness=2.4, light_range=60.0, enabled=False)],
         ),
-        # White support box truck parked right beside stage (visible bottom-right of photo!)
-        b.part("StageTruckBox", (sx - 20.0, 5.2, sz + 22.0), (8.2, 7.6, 17.5), (212, 210, 204), "Metal"),
-        b.part("StageTruckCab", (sx - 20.0, 4.0, sz + 11.0), (7.6, 5.6, 6.0), (222, 220, 214), "SmoothPlastic"),
-        b.part("StageTruckWindshield", (sx - 20.0, 4.8, sz + 7.9), (6.8, 2.6, 0.3), C_WINDOW_DAY, "Glass"),
+        # White support truck beside stage
+        b.part("StageTruckBox", (sx - 20, 5.2, sz - 24), (17.5, 7.6, 8.2), (212, 210, 204), "Metal"),
+        b.part("StageTruckCab", (sx - 9, 4.0, sz - 24), (6.0, 5.6, 7.6), (222, 220, 214), "SmoothPlastic"),
     ]
     items.append(b.model("MaidanCivicStage", stage))
 
-    # --- C. Realistic Pitched-Roof Canvas Warming Tents (using erika's olive/khaki/white palette!) ---
+    # Realistic Pitched-Roof Olive/Khaki/White Canvas Warming Tents across North & South Plazas
     tent_specs = [
-        # Left foreground cluster (prominent in bottom-left of photo!)
-        (-74.0, 74.0, 16.0, 12.0, C_TENT_OLIVE, 0.25),
-        (-66.0, 96.0, 15.0, 11.5, C_TENT_WHITE, -0.15),
-        (-84.0, 108.0, 13.0, 10.0, C_TENT_GREEN, 0.1),
-        (-54.0, 118.0, 14.0, 10.5, C_TENT_KHAKI, -0.2),
-        # Mid-plaza & Khreshchatyk perimeter tents
-        (36.0, -56.0, 12.0, 9.0, C_TENT_KHAKI, 0.12),
-        (54.0, -24.0, 11.0, 8.5, C_TENT_OLIVE, -0.1),
-        (-52.0, -18.0, 11.5, 8.5, C_TENT_WHITE, 0.2),
+        (42, 48, 16, 11, C_TENT_OLIVE, 0.15),
+        (56, 74, 15, 11, C_TENT_WHITE, -0.1),
+        (68, 98, 14, 10, C_TENT_GREEN, 0.2),
+        (28, -56, 15, 11, C_TENT_KHAKI, 0.05),
+        (-36, -64, 14, 10, C_TENT_OLIVE, -0.1),
+        (-48, 154, 14, 10, C_TENT_WHITE, 0.2),
+        (54, 164, 13, 9.5, C_TENT_KHAKI, -0.15),
     ]
     for ti, (tx, tz, tw, td, col, yaw) in enumerate(tent_specs):
         rot = rot_xyz(0, yaw, 0)
         rot_opp = rot_xyz(0, yaw + math.pi, 0)
         t_parts = [
             b.part("TentWalls", (tx, 2.8, tz), (tw, 5.6, td), col, "Fabric", rot=rot),
-            # Pitched A-frame canvas roof using two opposing WedgeParts!
             b.wedge("TentRoofA", transform_local((tx, 0, tz), yaw, 0, 7.6, -td / 4.0), (tw + 0.6, 4.2, td / 2.0 + 0.4), col, "Fabric", rot=rot),
             b.wedge("TentRoofB", transform_local((tx, 0, tz), yaw, 0, 7.6, td / 4.0), (tw + 0.6, 4.2, td / 2.0 + 0.4), col, "Fabric", rot=rot_opp),
         ]
         items.append(b.model(f"CivicTent_{ti + 1}", t_parts))
 
-    # --- D. Tall Ceremonial Flagpoles with Ukrainian Flags ---
-    for fi, (fx, fz) in enumerate([(-62.0, 18.0), (-78.0, 26.0), (24.0, 24.0)]):
-        fp = [
-            b.cyl_y("FlagMast", (fx, 22.0, fz), 0.26, 44.0, C_STAGE_TRUSS, "Metal"),
-            b.part("PlazaFlagTop", (fx + 4.4, 41.2, fz), (8.6, 2.4, 0.14), C_UA_BLUE, "Fabric", can_collide=False),
-            b.part("PlazaFlagBottom", (fx + 4.4, 38.8, fz), (8.6, 2.4, 0.14), C_UA_YELLOW, "Fabric", can_collide=False),
-        ]
-        items.append(b.model(f"SquareFlagpole_{fi + 1}", fp))
+    # Tall Flagpoles
+    for fi, (fx, fz) in enumerate([(34, 112), (-18, 48), (38, -44)]):
+        items.append(
+            b.model(
+                f"SquareFlagpole_{fi + 1}",
+                [
+                    b.cyl_y("FlagMast", (fx, 22.0, fz), 0.26, 44.0, C_STAGE_TRUSS, "Metal"),
+                    b.part("PlazaFlagTop", (fx + 4.4, 41.2, fz), (8.6, 2.4, 0.14), C_UA_BLUE, "Fabric", can_collide=False),
+                    b.part("PlazaFlagBottom", (fx + 4.4, 38.8, fz), (8.6, 2.4, 0.14), C_UA_YELLOW, "Fabric", can_collide=False),
+                ],
+            )
+        )
 
-    return b.folder("YolkaStageAndTents", items)
-
-
-# ---------------------------------------------------------------------------
-# 9. Bus Station, Metro "M" Entrance & Kyiv City Buses (Left Foreground Transit Edge)
-# ---------------------------------------------------------------------------
-def build_bus_station_and_buses(b: RbxBuilder) -> str:
-    items: List[str] = []
-    sx, sz = -114.0, 96.0  # Left foreground Khreshchatyk transit bay
-
-    # Sheltered Kyiv Bus Stop Pavilion facing +X toward the plaza
-    shelter = [
-        b.part("BusPlatform", (sx, 0.2, sz), (12, 0.6, 36), C_PAVING_MID, "Granite"),
-        b.part("ShelterBackGlass", (sx - 4.2, 4.8, sz), (0.35, 8.6, 31), (156, 174, 186), "Glass", transparency=0.4),
-        b.part("ShelterCanopy", (sx - 0.5, 9.6, sz), (9.2, 0.7, 34), (62, 68, 76), "Metal"),
-        b.part("ShelterCanopySnow", (sx - 0.5, 10.1, sz), (8.8, 0.28, 33.5), C_SNOW_DAMP, "Snow"),
-        b.part(
-            "BusStationSign",
-            (sx + 3.9, 10.8, sz),
-            (0.5, 2.1, 28),
-            C_BUS_BLUE,
-            "SmoothPlastic",
-            children=[b.point_light((225, 236, 255), brightness=1.6, light_range=34.0, enabled=False)],
-        ),
-        b.part("BusTimetableBoard", (sx - 3.4, 5.0, sz + 9.0), (0.45, 5.2, 6.8), (226, 228, 232), "SmoothPlastic"),
-        b.part("BenchSeat1", (sx - 2.2, 1.7, sz - 6.0), (2.0, 0.45, 8.0), (122, 92, 64), "WoodPlanks"),
-        b.part("BenchSeat2", (sx - 2.2, 1.7, sz + 2.0), (2.0, 0.45, 6.0), (122, 92, 64), "WoodPlanks"),
-    ]
-    for pz in (sz - 15, sz - 5, sz + 5, sz + 15):
-        shelter.append(b.part("ShelterPost", (sx - 3.8, 4.8, pz), (0.55, 9.2, 0.55), (48, 52, 58), "Metal"))
-    items.append(b.model("MaidanBusStation", shelter))
-
-    # Metro "M" Entrance Pavilion right beside the Bus Station
-    mx, mz = -114.0, 62.0
-    metro = [
-        b.part("MetroCanopy", (mx, 8.8, mz), (12.0, 0.8, 14.0), (46, 78, 60), "Metal"),
-        b.part("MetroWallN", (mx, 4.2, mz - 6.2), (11.0, 8.4, 0.8), C_PAVING_DARK, "Granite"),
-        b.part("MetroWallS", (mx, 4.2, mz + 6.2), (11.0, 8.4, 0.8), C_PAVING_DARK, "Granite"),
-        b.part("MetroSignBoard", (mx + 6.1, 10.0, mz), (0.5, 2.0, 13.0), (22, 92, 56), "SmoothPlastic"),
-        b.part("MetroPylon", (mx + 5.8, 6.5, mz - 8.5), (0.7, 13.0, 0.7), (48, 52, 58), "Metal"),
-        b.part("MetroM", (mx + 5.8, 14.4, mz - 8.5), (0.6, 3.2, 3.0), (34, 186, 98), "SmoothPlastic"),
-    ]
-    items.append(b.model("MetroEntrance", metro))
-
-    # Detailed Yellow Kyivpastrans Route 24 City Bus pulled up along the bus bay (aligned along Z!)
-    bx, bz = -99.5, 94.0
-    bus = [
-        b.part("BusChassis", (bx, 1.9, bz), (7.8, 1.3, 27.5), (38, 40, 44), "Metal"),
-        b.part("BusBody", (bx, 3.9, bz), (8.4, 3.0, 28.0), C_BUS_YELLOW, "SmoothPlastic", reflectance=0.12),
-        b.part("BusStripe", (bx, 3.1, bz), (8.52, 0.7, 28.1), C_BUS_BLUE, "SmoothPlastic"),
-        b.part("BusGlass", (bx, 7.0, bz), (8.2, 3.3, 27.6), C_WINDOW_DAY, "Glass", transparency=0.32, reflectance=0.25),
-        b.part("BusRoof", (bx, 9.2, bz), (8.4, 1.0, 28.0), C_BUS_YELLOW, "SmoothPlastic"),
-        b.part("BusHVAC", (bx, 10.2, bz + 1.0), (4.6, 0.9, 7.0), (206, 210, 214), "Metal"),
-        b.part("BusDestFront", (bx, 8.3, bz - 14.1), (5.4, 1.1, 0.3), (18, 20, 24), "SmoothPlastic"),
-    ]
-    for wx in (-4.0, 4.0):
-        for wz in (-8.5, 8.5):
-            bus.append(b.cyl_x("BusWheel", (bx + wx, 1.7, bz + wz), 1.7, 1.1, (26, 28, 32), "SmoothPlastic"))
-    items.append(b.model("KyivBus_Route24", bus))
-
-    # Second white/blue Kyiv shuttle minibus (Marshrutka) parked near left foreground (matching white van in photo!)
-    vx, vz = -98.0, 50.0
-    van = [
-        b.part("VanBody", (vx, 3.4, vz), (6.4, 4.6, 15.0), (222, 224, 226), "SmoothPlastic"),
-        b.part("VanStripe", (vx, 2.8, vz), (6.5, 0.6, 15.1), C_UA_BLUE, "SmoothPlastic"),
-        b.part("VanGlass", (vx, 5.2, vz), (6.3, 2.0, 14.4), C_WINDOW_DAY, "Glass", transparency=0.3),
-        b.part("VanRoof", (vx, 6.5, vz), (6.2, 0.7, 14.6), (226, 228, 230), "SmoothPlastic"),
-    ]
-    for wx in (-3.0, 3.0):
-        for wz in (-4.8, 4.8):
-            van.append(b.cyl_x("VanWheel", (vx + wx, 1.2, vz + wz), 1.2, 0.9, (26, 28, 32), "SmoothPlastic"))
-    items.append(b.model("KyivShuttleVan", van))
-
-    return b.folder("BusStationAndTransit", items)
+    return b.folder("CivicGatheringProps", items)
 
 
 # ---------------------------------------------------------------------------
-# 10. Baked Hero Crowd + Dense Baked Sea (~650 figures + ~120 flags visible even in Edit Mode!)
+# 10. Crowd Packed Across South Plaza, Khreshchatyk & North Plaza (~1,200 baked + ~1,500 runtime)
 # ---------------------------------------------------------------------------
 def build_baked_crowd(b: RbxBuilder, rng: random.Random) -> str:
-    # Realistic dark muted Kyiv winter coats from erika:8100 (qwen3.6-35b-a3b-awq)!
     coat_palette = [
         (22, 24, 28), (34, 38, 44), (46, 48, 54), (28, 32, 38),
         (52, 54, 60), (38, 34, 34), (30, 40, 52), (58, 44, 42),
@@ -920,52 +926,47 @@ def build_baked_crowd(b: RbxBuilder, rng: random.Random) -> str:
     skin_tones = [(222, 192, 168), (212, 180, 156), (230, 202, 178)]
 
     def is_blocked(x: float, z: float) -> bool:
-        if (x + 8) ** 2 + (z - 48) ** 2 < 64:
-            return True  # Player spawn pocket
-        if (x + 92) ** 2 + (z + 8) ** 2 < 460:
+        if (x - 8) ** 2 + (z - 158) ** 2 < 400:
             return True  # Spire base
-        if (x + 10) ** 2 + (z + 28) ** 2 < 210:
+        if (x + 32) ** 2 + (z - 114) ** 2 < 180:
             return True  # Yolka tree
-        if 50 < x < 102 and 52 < z < 105:
+        if -72 < x < -40 and -8 < z < 40:
             return True  # Civic Stage
-        if x < -102 and z < 24:
-            return True  # Globus wall & hill
-        if -84 < x < -8 and z < -54:
+        if x < -62 and z > 128:
             return True  # Conservatory
-        if x > 92:
-            return True  # Curved Post Office
-        if x < -95 and z > 66:
-            return True  # Bus station
-        if -98 < x < -54 and 52 < z < 118:
-            return True  # Left foreground tents
+        if (x - 8) ** 2 + (z - 158) ** 2 > 54 ** 2 and z > 195:
+            return True  # Curved Globus wall
+        if -8 < x < 16 and -180 < z < -96:
+            return True  # North central skylight
+        if (x - 4) ** 2 + (z + 226) ** 2 < 780:
+            return True  # North round Globus dome
+        if x ** 2 + (z - 42) ** 2 < 64:
+            return True  # Spawn clearing
         return False
 
-    # --- A. 12 Interactive Hero Citizens positioned across every landmark ---
+    # 12 Interactive Hero Citizens at key landmarks
     hero_spots = [
-        (-74, 0, 12, 0.5, True),    # Near Spire
-        (-46, 0, -40, 0.0, False),  # By Conservatory
-        (-56, 0, 74, -0.4, False),  # By Tea Tents
-        (-12, 0, -8, 0.2, True),    # By Yolka
-        (-92, 0, 96, 1.4, False),   # At Bus Station
-        (-138, 28, -42, -2.5, True),# Hotel Ukraine Overlook
-        (76, 0, 12, -1.4, False),   # Main Post Office Arcade
-        (42, 0, 72, -1.2, True),    # Near Civic Stage
-        (-24, 0, 38, 0.3, True),    # Central Square
-        (16, 0, 46, -0.4, False),   # Central Square East
-        (18, 0, -64, 0.1, True),    # Khreshchatyk Approach
-        (-80, 0, 44, 0.8, False),   # Near Globus
+        (8, 0, 128, 0.0, True),       # Independence Spire
+        (-56, 0, 134, 1.2, False),    # By Conservatory
+        (-20, 0, 102, 0.4, True),     # By Yolka
+        (-28, 0, 18, -1.5, True),     # Facing Civic Stage
+        (166, 0, 38, 0.2, False),     # Maidan Bus Station
+        (22, 36, 294, math.pi, True), # Hotel Ukraine Esplanade
+        (-86, 0, -28, 0.3, False),    # Main Post Office Portico
+        (82, 0, -48, -0.5, True),     # Trade Unions Corner
+        (36, 0, 38, -0.3, False),     # Warming Tents
+        (-24, 0, -82, 0.1, True),     # North Plaza Fountains
+        (4, 0, -196, 0.0, False),     # North Globus Dome
+        (20, 0, 10, 0.5, True),       # Khreshchatyk Center
     ]
     hero_items: List[str] = []
     for idx, (hx, hy, hz, yaw, has_flag) in enumerate(hero_spots):
         rot = rot_xyz(0, yaw, 0)
-        coat = rng.choice(coat_palette)
-        hat = rng.choice(hat_palette)
-        skin = rng.choice(skin_tones)
         parts = [
             b.part("Legs", (hx, hy + 1.1, hz), (1.7, 2.2, 0.9), (32, 34, 40), "Fabric", rot=rot),
-            b.part("Torso", (hx, hy + 3.3, hz), (2.1, 2.3, 1.1), coat, "Fabric", rot=rot),
-            b.part("Head", (hx, hy + 5.1, hz), (1.2, 1.2, 1.2), skin, "SmoothPlastic", shape=SHAPE_BALL, can_collide=False),
-            b.part("Beanie", (hx, hy + 5.38, hz), (1.24, 1.24, 1.24), hat, "Fabric", shape=SHAPE_BALL, can_collide=False),
+            b.part("Torso", (hx, hy + 3.3, hz), (2.1, 2.3, 1.1), rng.choice(coat_palette), "Fabric", rot=rot),
+            b.part("Head", (hx, hy + 5.1, hz), (1.2, 1.2, 1.2), rng.choice(skin_tones), "SmoothPlastic", shape=SHAPE_BALL, can_collide=False),
+            b.part("Beanie", (hx, hy + 5.38, hz), (1.24, 1.24, 1.24), rng.choice(hat_palette), "Fabric", shape=SHAPE_BALL, can_collide=False),
         ]
         if has_flag:
             parts.append(b.cyl_y("FlagPole", (hx + 1.2, hy + 6.5, hz), 0.08, 9.5, C_STAGE_TRUSS, "Metal", can_collide=False))
@@ -973,13 +974,13 @@ def build_baked_crowd(b: RbxBuilder, rng: random.Random) -> str:
             parts.append(b.part("FlagBottom", (hx + 3.0, hy + 9.15, hz), (3.6, 1.05, 0.09), C_UA_YELLOW, "Fabric", rot=rot, can_collide=False))
         hero_items.append(b.model(f"InteractiveCitizen_{idx + 1:02d}", parts))
 
-    # --- B. Baked Dense Crowd Sea (~1,150 figures + ~220 flags visible immediately in Edit Mode!) ---
+    # Baked Dense Crowd Sea (~1,150 figures across South Plaza, Khreshchatyk & North Plaza!)
     sea_items: List[str] = []
     zones = [
-        (560, -90, 88, -48, 56, 0.19),   # Dense square center carpet of people
-        (320, -86, 54, 54, 132, 0.20),   # Foreground packing toward Trade Unions
-        (240, -6, 88, -148, -48, 0.13),  # Crowd pouring down Khreshchatyk
-        (110, -96, -40, 14, 62, 0.18),   # Around Independence Spire
+        (520, -68, 72, 34, 198, 0.18),   # Dense South Star Plaza (around Spire & Yolka)
+        (360, -145, 118, -32, 34, 0.18), # Crowd packing Khreshchatyk Boulevard!
+        (240, -54, 52, -196, -34, 0.14), # North Plaza around fountains & dome
+        (100, -230, -145, -24, 48, 0.12),# Crowd stretching SW down Khreshchatyk!
     ]
     for count, x0, x1, z0, z1, flag_prob in zones:
         for _ in range(count):
@@ -987,25 +988,23 @@ def build_baked_crowd(b: RbxBuilder, rng: random.Random) -> str:
             z = rng.uniform(z0, z1)
             if is_blocked(x, z):
                 continue
-            h = rng.uniform(4.5, 5.4)
+            h = rng.uniform(4.6, 5.4)
             yaw = rng.uniform(0, math.pi * 2)
             rot = rot_xyz(0, yaw, 0)
-            coat = rng.choice(coat_palette)
-            head_c = rng.choice(hat_palette)
-            sea_items.append(b.part("CrowdBody", (x, h * 0.39, z), (2.0, h * 0.78, 1.2), coat, "Fabric", rot=rot, can_collide=False, cast_shadow=False))
-            sea_items.append(b.part("CrowdHead", (x, h * 0.88, z), (1.18, 1.18, 1.18), head_c, "SmoothPlastic", shape=SHAPE_BALL, can_collide=False, cast_shadow=False))
+            sea_items.append(b.part("CrowdBody", (x, h * 0.39, z), (2.0, h * 0.78, 1.2), rng.choice(coat_palette), "Fabric", rot=rot, can_collide=False, cast_shadow=False))
+            sea_items.append(b.part("CrowdHead", (x, h * 0.88, z), (1.18, 1.18, 1.18), rng.choice(hat_palette), "SmoothPlastic", shape=SHAPE_BALL, can_collide=False, cast_shadow=False))
             if rng.random() < flag_prob:
                 ph = rng.uniform(8.5, 13.5)
                 sea_items.append(b.cyl_y("FlagPole", (x + 0.5, ph / 2.0 + 1.5, z), 0.07, ph, C_STAGE_TRUSS, "Metal", can_collide=False, cast_shadow=False))
                 rf = rng.random()
-                top_y = ph + 0.8
+                ty = ph + 0.8
                 if rf < 0.65:
-                    sea_items.append(b.part("FlagTop", (x + 2.2, top_y, z), (3.6, 1.05, 0.09), C_UA_BLUE, "Fabric", rot=rot, can_collide=False, cast_shadow=False))
-                    sea_items.append(b.part("FlagBottom", (x + 2.2, top_y - 1.05, z), (3.6, 1.05, 0.09), C_UA_YELLOW, "Fabric", rot=rot, can_collide=False, cast_shadow=False))
+                    sea_items.append(b.part("FlagTop", (x + 2.2, ty, z), (3.6, 1.05, 0.09), C_UA_BLUE, "Fabric", rot=rot, can_collide=False, cast_shadow=False))
+                    sea_items.append(b.part("FlagBottom", (x + 2.2, ty - 1.05, z), (3.6, 1.05, 0.09), C_UA_YELLOW, "Fabric", rot=rot, can_collide=False, cast_shadow=False))
                 elif rf < 0.90:
-                    sea_items.append(b.part("FlagTop", (x + 2.1, top_y - 0.5, z), (3.4, 2.0, 0.09), C_EU_BLUE, "Fabric", rot=rot, can_collide=False, cast_shadow=False))
+                    sea_items.append(b.part("FlagTop", (x + 2.1, ty - 0.5, z), (3.4, 2.0, 0.09), C_EU_BLUE, "Fabric", rot=rot, can_collide=False, cast_shadow=False))
                 else:
-                    sea_items.append(b.part("FlagTop", (x + 2.0, top_y - 0.5, z), (3.2, 1.9, 0.09), (222, 222, 226), "Fabric", rot=rot, can_collide=False, cast_shadow=False))
+                    sea_items.append(b.part("FlagTop", (x + 2.0, ty - 0.5, z), (3.2, 1.9, 0.09), (222, 222, 226), "Fabric", rot=rot, can_collide=False, cast_shadow=False))
 
     return b.folder("HeroCrowd", hero_items) + b.folder("BakedCrowdSea", sea_items)
 
@@ -1020,31 +1019,17 @@ def build_place_xml(root_dir: Path) -> Tuple[str, int, int]:
     server_src = (root_dir / "src/ServerScriptService/MaidanRuntime.server.lua").read_text(encoding="utf-8")
     client_src = (root_dir / "src/StarterPlayer/StarterPlayerScripts/MaidanHUD.client.lua").read_text(encoding="utf-8")
 
-    # Startup Studio Camera matches the iconic Trade Unions Balcony Photo Angle!
-    cam_pos = (10.0, 86.0, 178.0)
-    cam_target = (-22.0, 28.0, -75.0)
+    # Startup Studio Camera: Trade Unions Balcony looking SW across Maidan (matches the protest photo!)
+    cam_pos = (96.0, 82.0, -44.0)
+    cam_target = (-42.0, 26.0, 152.0)
     cam_rot = look_at_rot(cam_pos, cam_target)
     cam_ref = b.next_ref()
     camera_item = (
         f'<Item class="Camera" referent="{cam_ref}"><Properties>'
         '<string name="Name">Camera</string>'
         f"{cframe_xml(*cam_pos, cam_rot)}"
-        '<float name="FieldOfView">70</float>'
+        '<float name="FieldOfView">72</float>'
         "</Properties></Item>"
-    )
-
-    spawn_loc = b.item(
-        "SpawnLocation",
-        [
-            '<string name="Name">MaidanSpawn</string>',
-            '<bool name="Anchored">true</bool>',
-            '<bool name="CanCollide">true</bool>',
-            '<bool name="Neutral">true</bool>',
-            '<float name="Duration">0</float>',
-            '<float name="Transparency">1</float>',
-            cframe_xml(-8.0, 0.6, 48.0),
-            '<Vector3 name="size"><X>10</X><Y>1</Y><Z>10</Z></Vector3>',
-        ],
     )
 
     terrain_item = b.item(
@@ -1064,19 +1049,33 @@ def build_place_xml(root_dir: Path) -> Tuple[str, int, int]:
         ],
     )
 
+    spawn_loc = b.item(
+        "SpawnLocation",
+        [
+            '<string name="Name">MaidanSpawn</string>',
+            '<bool name="Anchored">true</bool>',
+            '<bool name="CanCollide">true</bool>',
+            '<bool name="Neutral">true</bool>',
+            '<float name="Duration">0</float>',
+            '<float name="Transparency">1</float>',
+            cframe_xml(0.0, 0.6, 42.0),
+            '<Vector3 name="size"><X>10</X><Y>1</Y><Z>10</Z></Vector3>',
+        ],
+    )
+
     workspace_children = [
         camera_item,
         terrain_item,
         spawn_loc,
-        build_ground_and_hill(b),
-        build_hotel_ukraine(b, rng),
-        build_globus_glass_wall(b),
+        build_roads_and_plazas(b),
         build_independence_spire(b),
+        build_south_globus_amphitheater(b),
+        build_hotel_ukraine(b, rng),
         build_kyiv_conservatory(b),
-        build_curved_post_office_arcade(b, rng),
-        build_kyiv_skyline(b, rng),
-        build_yolka_stage_and_tents(b),
-        build_bus_station_and_buses(b),
+        build_trade_unions(b, rng),
+        build_post_office_and_west_khreshchatyk(b, rng),
+        build_east_adjacent_and_bus_station(b, rng),
+        build_gathering_props(b),
         build_baked_crowd(b, rng),
     ]
 
@@ -1090,12 +1089,11 @@ def build_place_xml(root_dir: Path) -> Tuple[str, int, int]:
         workspace_children,
     )
 
-    # Overcast Kyiv Winter Daylight Lighting (matched directly to the reference photo!)
     lighting_item = b.item(
         "Lighting",
         [
             '<string name="Name">Lighting</string>',
-            '<token name="Technology">4</token>',  # Future lighting
+            '<token name="Technology">4</token>',
             '<float name="ClockTime">13.6</float>',
             '<float name="Brightness">1.85</float>',
             '<float name="GeographicLatitude">50.45</float>',
@@ -1113,10 +1111,10 @@ def build_place_xml(root_dir: Path) -> Tuple[str, int, int]:
                 "Atmosphere",
                 [
                     '<string name="Name">KyivOvercastAtmosphere</string>',
-                    '<float name="Density">0.34</float>',
+                    '<float name="Density">0.32</float>',
                     '<float name="Offset">0.25</float>',
                     '<float name="Glare">0.0</float>',
-                    '<float name="Haze">2.4</float>',
+                    '<float name="Haze">2.2</float>',
                     color3_xml("Color", 186, 190, 196),
                     color3_xml("Decay", 132, 138, 146),
                 ],
