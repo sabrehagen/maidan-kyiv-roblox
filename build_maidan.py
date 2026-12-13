@@ -55,8 +55,9 @@ MAT = {
     "Glass": 1568,
 }
 
-SHAPE_BLOCK = 0
-SHAPE_BALL = 1
+# Verified against Roblox Enum.PartType: Ball=0, Block=1, Cylinder=2
+SHAPE_BALL = 0
+SHAPE_BLOCK = 1
 SHAPE_CYLINDER = 2
 
 
@@ -378,7 +379,7 @@ def build_ground_and_hill(b: RbxBuilder) -> str:
         (-28, 0, -96, 6.0), (14, 0, -108, 6.5), (56, 0, -118, 6.0),
     ]):
         items.append(b.cyl_y(f"WinterTreeTrunk_{ti}", (tx, ty + 4.5, tz), 0.7, 9.0, (58, 52, 46), "Wood"))
-        items.append(b.part(f"WinterTreeCrown_{ti}", (tx, ty + 11.5, tz), (rad * 2, rad * 1.5, rad * 2), (68, 64, 58), "Slate", shape=SHAPE_BALL, transparency=0.15))
+        items.append(b.part(f"WinterTreeCrown_{ti}", (tx, ty + 11.5, tz), (rad * 1.8, rad * 1.8, rad * 1.8), (68, 64, 58), "Slate", shape=SHAPE_BALL, transparency=0.12))
 
     return b.folder("GroundAndHillside", items)
 
@@ -486,18 +487,19 @@ def build_globus_glass_wall(b: RbxBuilder) -> str:
     for rz_off in (-18, -9, 0, 9, 18):
         items.append(b.part("GlobusHorizRib", transform_local(origin, yaw, 0, 14.5 - rz_off * 0.51, 4.3 + rz_off * 0.85), (126.2, 0.7, 0.5), C_GLOBUS_RIB, "Metal", rot=slope_rot))
 
-    # Upper Globus glass dome peeking above the sloped roof (visible right below Hotel Ukraine!)
+    # Upper Globus glass dome peeking above the sloped roof (stepped faceted glazed dome)
     dome_pos = transform_local(origin, yaw, -24.0, 29.0, -14.0)
     items.append(b.cyl_y("GlobusUpperDomeBase", dome_pos, 18.0, 3.0, C_GLOBUS_RIB, "Metal"))
-    items.append(b.part("GlobusUpperDome", (dome_pos[0], dome_pos[1] + 2.0, dome_pos[2]), (34, 15, 34), C_GLOBUS_GLASS, "Glass", shape=SHAPE_BALL, transparency=0.22, reflectance=0.4))
+    for ri, (rr, ry, rh) in enumerate([(17.0, 2.5, 3.0), (13.8, 5.2, 2.8), (9.2, 7.6, 2.2)]):
+        items.append(b.cyl_y(f"GlobusUpperDome_{ri}", (dome_pos[0], dome_pos[1] + ry, dome_pos[2]), rr, rh, C_GLOBUS_GLASS, "Glass", transparency=0.2, reflectance=0.4))
+        items.append(b.cyl_y(f"GlobusUpperRib_{ri}", (dome_pos[0], dome_pos[1] + ry + rh / 2.0, dome_pos[2]), rr + 0.2, 0.35, C_GLOBUS_RIB, "Metal"))
 
     # Small foreground-right Globus glass dome (visible in bottom-right corner of photo!)
     sd_x, sd_z = 84.0, 118.0
     items.append(b.cyl_y("GlobusSmallRim", (sd_x, 1.2, sd_z), 12.5, 2.4, C_PAVING_DARK, "Granite"))
-    items.append(b.part("GlobusSmallDome", (sd_x, 2.5, sd_z), (22, 13, 22), C_GLOBUS_GLASS, "Glass", shape=SHAPE_BALL, transparency=0.24, reflectance=0.4))
-    for ang_i in range(6):
-        arot = rot_xyz(0, ang_i * math.pi / 6.0, 0)
-        items.append(b.part("SmallDomeRib", (sd_x, 5.2, sd_z), (22.4, 0.4, 0.4), C_GLOBUS_RIB, "Metal", rot=arot))
+    for ri, (rr, ry, rh) in enumerate([(11.2, 3.4, 2.4), (8.8, 5.6, 2.2), (5.5, 7.5, 1.8)]):
+        items.append(b.cyl_y(f"GlobusSmallDome_{ri}", (sd_x, ry, sd_z), rr, rh, C_GLOBUS_GLASS, "Glass", transparency=0.22, reflectance=0.4))
+        items.append(b.cyl_y(f"GlobusSmallRib_{ri}", (sd_x, ry + rh / 2.0, sd_z), rr + 0.18, 0.3, C_GLOBUS_RIB, "Metal"))
 
     return b.model("GlobusGlassComplex", items)
 
@@ -526,7 +528,7 @@ def build_independence_spire(b: RbxBuilder) -> str:
     # Ornate cornice & baroque slate/white curved pedestal cap (Y = 20.5 .. 27.5)
     items.append(b.part("PavilionCornice", (cx, 20.8, cz), (18.2, 2.0, 18.2), C_MARBLE, "Marble"))
     items.append(b.part("PavilionGoldBand", (cx, 22.1, cz), (16.5, 0.8, 16.5), C_GOLD, "Metal", reflectance=0.35))
-    items.append(b.part("PavilionBaroqueDome", (cx, 24.5, cz), (14.5, 9.0, 14.5), C_MONUMENT_DOME, "Slate", shape=SHAPE_BALL))
+    items.append(b.part("PavilionBaroqueDome", (cx, 23.0, cz), (13.0, 13.0, 13.0), C_MONUMENT_DOME, "Slate", shape=SHAPE_BALL))
     items.append(b.cyl_y("ColumnBaseDrum", (cx, 28.5, cz), 4.4, 3.2, C_MARBLE_SHADE, "Marble"))
 
     # Slender, soaring white fluted triumphal column (Y = 30 .. 104, exact slender ratio from photo!)
@@ -557,7 +559,7 @@ def build_independence_spire(b: RbxBuilder) -> str:
     # Dark Bronze Berehynia Statue with outstretched arms & gilded viburnum wreath (iconic silhouette!)
     items.append(b.cyl_y("BerehyniaRobe", (cx, 115.5, cz), 1.6, 8.2, C_BRONZE, "Metal", reflectance=0.25))
     items.append(b.part("BerehyniaTorso", (cx, 120.2, cz), (2.4, 3.4, 1.8), C_BRONZE, "Metal"))
-    items.append(b.part("BerehyniaHead", (cx, 123.0, cz), (1.6, 1.7, 1.6), C_BRONZE, "Metal", shape=SHAPE_BALL))
+    items.append(b.part("BerehyniaHead", (cx, 123.0, cz), (1.7, 1.7, 1.7), C_BRONZE, "Metal", shape=SHAPE_BALL))
     # Dramatic V-shaped raised arms & flowing drapery visible against the overcast sky
     items.append(b.part("BerehyniaArmL", (cx - 3.2, 123.5, cz), (1.1, 6.2, 1.0), C_BRONZE, "Metal", rot=rot_xyz(0, 0, 0.58)))
     items.append(b.part("BerehyniaArmR", (cx + 3.2, 123.5, cz), (1.1, 6.2, 1.0), C_BRONZE, "Metal", rot=rot_xyz(0, 0, -0.58)))
@@ -963,7 +965,7 @@ def build_baked_crowd(b: RbxBuilder, rng: random.Random) -> str:
             b.part("Legs", (hx, hy + 1.1, hz), (1.7, 2.2, 0.9), (32, 34, 40), "Fabric", rot=rot),
             b.part("Torso", (hx, hy + 3.3, hz), (2.1, 2.3, 1.1), coat, "Fabric", rot=rot),
             b.part("Head", (hx, hy + 5.1, hz), (1.2, 1.2, 1.2), skin, "SmoothPlastic", shape=SHAPE_BALL, can_collide=False),
-            b.part("Beanie", (hx, hy + 5.6, hz), (1.28, 0.65, 1.28), hat, "Fabric", shape=SHAPE_BALL, can_collide=False),
+            b.part("Beanie", (hx, hy + 5.38, hz), (1.24, 1.24, 1.24), hat, "Fabric", shape=SHAPE_BALL, can_collide=False),
         ]
         if has_flag:
             parts.append(b.cyl_y("FlagPole", (hx + 1.2, hy + 6.5, hz), 0.08, 9.5, C_STAGE_TRUSS, "Metal", can_collide=False))
@@ -1045,8 +1047,26 @@ def build_place_xml(root_dir: Path) -> Tuple[str, int, int]:
         ],
     )
 
+    terrain_item = b.item(
+        "Terrain",
+        ['<string name="Name">Terrain</string>'],
+        [
+            b.item(
+                "Clouds",
+                [
+                    '<string name="Name">KyivOvercastClouds</string>',
+                    '<bool name="Enabled">true</bool>',
+                    '<float name="Cover">0.90</float>',
+                    '<float name="Density">0.82</float>',
+                    color3_xml("Color", 194, 198, 204),
+                ],
+            )
+        ],
+    )
+
     workspace_children = [
         camera_item,
+        terrain_item,
         spawn_loc,
         build_ground_and_hill(b),
         build_hotel_ukraine(b, rng),
